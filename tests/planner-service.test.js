@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlan } from '../src/server/planner-service.js';
+import { generatePlan } from '../src/planner.js';
 import { sampleProfile } from '../src/sample-data.js';
 
 const configuredEnv = {
@@ -55,4 +56,47 @@ test('模型网络异常时自动回退到同一规则规划', async (t) => {
   assert.equal(result.meta.engine, 'rule');
   assert.equal(result.meta.fallback, true);
   assert.match(result.meta.message, /模型服务暂不可用，当前为本地规则生成/);
+});
+test('Dify 密钥缺失或空白时自动回退且不发起外部请求', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => { throw new Error('不应请求 Dify'); });
+  for (const env of [{}, { DIFY_API_KEY: ' ' }, configuredEnv]) {
+    const result = await createPlan(sampleProfile, 'dify', env);
+    assert.equal(result.meta.engine, 'rule');
+    assert.equal(result.meta.requestedEngine, 'dify');
+    assert.equal(result.meta.fallback, true);
+    assert.equal(result.meta.message, 'AI 暂不可用，已用本地规则生成');
+    assert.deepEqual(result.plan, generatePlan(sampleProfile));
+  }
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('Dify 工作流成功时透传规划并返回准确元信息', async (t) => {
+  const rawPlan = { analysis: '智能体分析', priorities: [], phases: [], weekly_template: '模板', risks: ['风险'] };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ status: 'succeeded', outputs: { plan: JSON.stringify(rawPlan) } })
+  }));
+  const env = { DIFY_API_KEY: 'server-only-key', DIFY_BASE_URL: 'https://dify.example.test/v1' };
+  const result = await createPlan(sampleProfile, 'dify', env);
+  assert.deepEqual(result.plan, rawPlan);
+  assert.deepEqual(result.meta, {
+    engine: 'dify', requestedEngine: 'dify', fallback: false, message: '当前由 Dify 智能体工作流生成'
+  });
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.equal(JSON.stringify(result).includes('server-only-key'), false);
+});
+
+test('Dify 工作流失败或输出损坏时回退到同一规则规划', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ status: 'succeeded', outputs: { plan: '{broken' } })
+  }));
+  const env = { DIFY_API_KEY: 'server-only-key' };
+  const result = await createPlan(sampleProfile, 'dify', env);
+  const ruleResult = await createPlan(sampleProfile, 'rule', env);
+  assert.deepEqual(result.plan, ruleResult.plan);
+  assert.equal(result.meta.engine, 'rule');
+  assert.equal(result.meta.fallback, true);
+  assert.equal(result.meta.message, 'AI 暂不可用，已用本地规则生成');
+  assert.equal(fetchMock.mock.callCount(), 1);
 });

@@ -1,14 +1,14 @@
 {
   "name": "ceb-academic-planner",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "面向大学生的轻量学业规划助手 Web 应用",
+  "description": "基于 Tabler 与 Dify 工作流的大学生学业规划助手",
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
     "test": "node --experimental-test-module-mocks --test tests/*.test.js",
-    "check": "node --check src/app.js && node --check src/api.js && node --check src/storage.js && node --check src/course-parser.js && node --check src/planner.js && node --check src/sample-data.js && node --check src/server/env.js && node --check src/server/model-provider.js && node --check src/server/planner-service.js && node --check server.js"
+    "check": "node --check src/app.js && node --check src/api.js && node --check src/storage.js && node --check src/gamification.js && node --check src/plan-normalizer.js && node --check src/course-parser.js && node --check src/planner.js && node --check src/sample-data.js && node --check src/server/env.js && node --check src/server/model-provider.js && node --check src/server/planner-service.js && node --check server.js"
   },
   "engines": {
     "node": ">=22.3.0"

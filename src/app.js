@@ -1,5 +1,6 @@
 import { requestPlan } from './api.js';
 import { extractCourses } from './course-parser.js';
+import { getGamificationState, recordTaskCompletion } from './gamification.js';
 import { sampleProfile } from './sample-data.js';
 import {
   calculateTaskProgress,
@@ -20,11 +21,10 @@ const hoursInput = document.querySelector('#weekly-hours');
 const hoursOutput = document.querySelector('#hours-output');
 const formError = document.querySelector('#form-error');
 const generateButton = document.querySelector('#generate-plan');
-const libraryDialog = document.querySelector('#library-dialog');
 const reviewInput = document.querySelector('#weekly-review');
 const views = [...document.querySelectorAll('[data-view]')];
-const steps = [...document.querySelectorAll('[data-step]')];
 let currentRecord = null;
+let currentFormStep = 1;
 let reviewSaveTimer;
 let toastTimer;
 let isGenerating = false;
@@ -36,12 +36,29 @@ function createElement(tag, className, text) {
   return element;
 }
 
+function createIcon(name) {
+  const icon = createElement('span', 'icon-mask');
+  icon.style.setProperty('--icon', `url("/vendor/tabler/icons/${name}.svg")`);
+  icon.setAttribute('aria-hidden', 'true');
+  return icon;
+}
+
 function showToast(message) {
   const toast = document.querySelector('#toast');
   clearTimeout(toastTimer);
   toast.textContent = message;
   toast.hidden = false;
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 3200);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
+}
+
+function renderGamification() {
+  const game = getGamificationState();
+  document.querySelector('#streak-count').textContent = `连续 ${game.streak} 天`;
+  document.querySelector('#level-label').textContent = `Lv.${game.level}`;
+  document.querySelector('#total-xp').textContent = `${game.xp} XP`;
+  document.querySelector('#xp-label').textContent = `${game.currentLevelXp}/100 XP`;
+  document.querySelector('#xp-progress').style.width = `${game.percent}%`;
+  document.querySelector('#xp-progress').parentElement.setAttribute('aria-valuenow', String(game.currentLevelXp));
 }
 
 function showView(viewName, updateHistory = true) {
@@ -51,14 +68,43 @@ function showView(viewName, updateHistory = true) {
     return;
   }
   views.forEach((view) => { view.hidden = view.dataset.view !== validView; });
-  steps.forEach((step) => step.classList.toggle('is-active', step.dataset.step === validView));
+  if (validView === 'library') renderLibrary();
+  if (validView === 'home') renderGamification();
   if (updateHistory && window.location.hash !== `#${validView}`) window.history.pushState({ view: validView }, '', `#${validView}`);
-  const titles = { home: '知涯 · 学业规划助手', form: '填写学习现状 · 知涯', result: '我的 12 周规划 · 知涯' };
+  const titles = { home: '知涯 · 学业规划助手', form: '填写学习现状 · 知涯', result: '我的 12 周规划 · 知涯', library: '我的规划 · 知涯' };
   document.title = titles[validView];
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
-function fillForm(profile, engine = 'rule') {
+function showFormStep(step) {
+  currentFormStep = Math.max(1, Math.min(3, step));
+  document.querySelectorAll('[data-form-step]').forEach((panel) => { panel.hidden = Number(panel.dataset.formStep) !== currentFormStep; });
+  document.querySelectorAll('[data-form-step-indicator]').forEach((indicator) => {
+    const index = Number(indicator.dataset.formStepIndicator);
+    indicator.classList.toggle('active', index === currentFormStep);
+    indicator.classList.toggle('completed', index < currentFormStep);
+  });
+  document.querySelector('#form-prev').hidden = currentFormStep === 1;
+  document.querySelector('#form-next').hidden = currentFormStep === 3;
+  generateButton.hidden = currentFormStep !== 3;
+  formError.hidden = true;
+}
+
+function validateCurrentStep() {
+  const panel = document.querySelector(`[data-form-step="${currentFormStep}"]`);
+  const fields = [...panel.querySelectorAll('input, select, textarea')].filter((field) => field.required);
+  const invalid = fields.find((field) => !field.checkValidity());
+  if (invalid) {
+    invalid.reportValidity();
+    formError.textContent = currentFormStep === 2 ? '请选择一个目标方向后继续。' : '请补全本步骤的必填信息后继续。';
+    formError.hidden = false;
+    return false;
+  }
+  formError.hidden = true;
+  return true;
+}
+
+function fillForm(profile) {
   form.elements.major.value = profile.major || '';
   form.elements.grade.value = profile.grade || '';
   form.elements.courses.value = profile.courses || '';
@@ -66,13 +112,13 @@ function fillForm(profile, engine = 'rule') {
   form.elements.goal.value = profile.goal || '就业';
   form.elements.weeklyHours.value = profile.weeklyHours || 12;
   form.elements.notes.value = profile.notes || '';
-  form.elements.engine.value = engine;
   updateHoursOutput();
   formError.hidden = true;
 }
 
 function updateHoursOutput() {
   hoursOutput.value = `${hoursInput.value || 0} 小时 / 周`;
+  hoursOutput.textContent = `${hoursInput.value || 0} 小时 / 周`;
 }
 
 function getProfile() {
@@ -89,46 +135,48 @@ function getProfile() {
 }
 
 function saveDraft() {
-  saveProfileDraft(getProfile(), form.elements.engine.value || 'rule');
+  saveProfileDraft(getProfile(), 'model');
 }
 
 function setGenerating(generating) {
   isGenerating = generating;
   generateButton.disabled = generating;
   document.querySelector('#home-sample').disabled = generating;
-  generateButton.replaceChildren(document.createTextNode(generating ? '正在生成规划…' : '生成我的规划 →'));
+  generateButton.replaceChildren(createIcon('sparkles'), document.createTextNode(generating ? '正在连接智能体…' : '生成我的规划'));
 }
 
 function renderAnalysis(plan) {
   const cards = plan.analysis.map((item, index) => {
-    const card = createElement('article', 'analysis-card');
-    const top = createElement('div', 'analysis-card-top');
-    top.append(createElement('span', 'analysis-index', `0${index + 1}`), createElement('span', 'analysis-label', item.label));
-    card.append(top, createElement('h3', '', item.title), createElement('p', '', item.content));
-    return card;
+    const column = createElement('div', 'col-md-6 col-xl-4');
+    const card = createElement('article', 'card h-100');
+    const body = createElement('div', 'card-body');
+    body.append(createElement('span', 'badge bg-primary-lt mb-2', item.label || `分析 ${index + 1}`), createElement('h3', 'card-title', item.title), createElement('p', 'text-secondary analysis-card-content mb-0', item.content));
+    card.append(body);
+    column.append(card);
+    return column;
   });
   document.querySelector('#analysis-list').replaceChildren(...cards);
 }
 
 function renderPriorities(plan) {
   const maxHours = Math.max(...plan.priorities.map((item) => item.weeklyHours));
-  const cards = plan.priorities.map((item, index) => {
-    const card = createElement('article', 'priority-card');
-    const body = createElement('div', 'priority-body');
-    const heading = createElement('div', 'priority-heading');
-    heading.append(createElement('h3', '', item.name), createElement('span', 'priority-level', item.level));
-    body.append(heading, createElement('p', '', item.reason), createElement('p', 'priority-action', `本周行动：${item.action}`));
-    const time = createElement('div', 'priority-time');
-    time.append(createElement('strong', '', `${item.weeklyHours}`), createElement('span', '', '小时 / 周'));
-    const meter = createElement('div', 'priority-meter');
-    const meterFill = createElement('span');
-    meterFill.style.width = `${Math.max(12, item.weeklyHours / maxHours * 100)}%`;
-    meter.append(meterFill);
-    time.append(meter);
-    card.append(createElement('span', 'priority-number', `0${index + 1}`), body, time);
-    return card;
+  const rows = plan.priorities.map((item, index) => {
+    const row = createElement('article', 'list-group-item priority-row');
+    const body = createElement('div');
+    const heading = createElement('div', 'd-flex flex-wrap align-items-center gap-2 mb-1');
+    heading.append(createElement('h3', 'h5 mb-0', item.name), createElement('span', 'badge bg-green-lt', item.level));
+    body.append(heading, createElement('p', 'text-secondary small mb-1', item.reason), createElement('p', 'small mb-0', `本周行动：${item.action}`));
+    const time = createElement('div', 'priority-hours');
+    time.append(createElement('strong', '', `${item.weeklyHours} 小时`), createElement('small', 'text-secondary', '每周建议'));
+    const progress = createElement('div', 'progress mt-1');
+    const fill = createElement('div', 'progress-bar');
+    fill.style.width = `${Math.max(10, item.weeklyHours / maxHours * 100)}%`;
+    progress.append(fill);
+    time.append(progress);
+    row.append(createElement('span', 'priority-number', `0${index + 1}`), body, time);
+    return row;
   });
-  document.querySelector('#priority-list').replaceChildren(...cards);
+  document.querySelector('#priority-list').replaceChildren(...rows);
 }
 
 function handleTaskChange(event) {
@@ -137,22 +185,31 @@ function handleTaskChange(event) {
   const completedTasks = { ...currentRecord.completedTasks, [checkbox.dataset.taskId]: checkbox.checked };
   const result = updateStoredPlan(currentRecord.id, { completedTasks });
   currentRecord = result.record || { ...currentRecord, completedTasks };
+  if (checkbox.checked) {
+    const game = recordTaskCompletion(currentRecord.id, checkbox.dataset.taskId);
+    renderGamification();
+    if (game.awarded) showToast(`完成打卡，+10 XP · 当前 Lv.${game.level}`);
+  }
   updateProgress();
   if (!result.persisted) showToast('浏览器存储不可用，本次勾选仅在当前页面保留');
 }
 
 function renderPhases() {
   const { plan, completedTasks } = currentRecord;
-  const cards = plan.phases.map((phase, phaseIndex) => {
-    const card = createElement('article', 'phase-card');
-    const top = createElement('div', 'phase-card-top');
-    top.append(createElement('span', 'phase-period', phase.period), createElement('span', `phase-number`, `0${phaseIndex + 1}`));
-    const phaseHeading = createElement('div', 'phase-heading-row');
-    phaseHeading.append(createElement('h3', '', phase.title), createElement('span', 'phase-progress', ''));
-    phaseHeading.querySelector('.phase-progress').id = `phase-progress-${phaseIndex}`;
-    const list = document.createElement('ul');
+  const events = plan.phases.map((phase, phaseIndex) => {
+    const event = createElement('article', 'timeline-event');
+    const icon = createElement('span', 'timeline-event-icon', String(phaseIndex + 1));
+    const card = createElement('div', 'card timeline-event-card');
+    const header = createElement('div', 'card-header');
+    const heading = createElement('div');
+    heading.append(createElement('div', 'page-pretitle', phase.weeks || phase.period), createElement('h3', 'card-title mb-1', phase.title || phase.focus), createElement('small', 'text-secondary', phase.focus));
+    const badge = createElement('span', 'badge bg-green-lt ms-auto');
+    badge.id = `phase-progress-${phaseIndex}`;
+    header.append(heading, badge);
+    const body = createElement('div', 'card-body');
+    const list = createElement('ul', 'phase-tasks');
     phase.tasks.forEach((task, taskIndex) => {
-      const item = createElement('li', 'task-item');
+      const item = document.createElement('li');
       const label = createElement('label', 'task-checkbox-label');
       const checkbox = document.createElement('input');
       const taskId = getTaskId(phaseIndex, taskIndex);
@@ -166,12 +223,13 @@ function renderPhases() {
       item.append(label);
       list.append(item);
     });
-    const outcome = createElement('div', 'phase-outcome');
-    outcome.append(createElement('strong', '', '阶段成果'), createElement('p', '', phase.outcome));
-    card.append(top, phaseHeading, createElement('p', 'phase-focus', phase.focus), list, outcome);
-    return card;
+    body.append(list);
+    if (phase.outcome) body.append(createElement('div', 'alert alert-secondary mb-0 mt-2', `阶段成果：${phase.outcome}`));
+    card.append(header, body);
+    event.append(icon, card);
+    return event;
   });
-  document.querySelector('#phase-list').replaceChildren(...cards);
+  document.querySelector('#phase-list').replaceChildren(...events);
   updateProgress();
 }
 
@@ -179,7 +237,8 @@ function updateProgress() {
   if (!currentRecord) return;
   const progress = calculateTaskProgress(currentRecord.plan, currentRecord.completedTasks);
   document.querySelector('#task-progress-text').textContent = `${progress.completed}/${progress.total}`;
-  document.querySelector('#task-progress-bar').value = progress.percent;
+  document.querySelector('#task-progress-bar').style.width = `${progress.percent}%`;
+  document.querySelector('#task-progress-bar').parentElement.setAttribute('aria-valuenow', String(progress.percent));
   document.querySelector('#result-task-count').textContent = `${progress.completed}/${progress.total}`;
   currentRecord.plan.phases.forEach((phase, phaseIndex) => {
     const completed = phase.tasks.filter((task, taskIndex) => currentRecord.completedTasks[getTaskId(phaseIndex, taskIndex)] === true).length;
@@ -191,43 +250,74 @@ function updateProgress() {
 function renderRhythm(plan) {
   const items = plan.weeklyRhythm.map((item) => {
     const row = createElement('article', 'rhythm-item');
-    const heading = createElement('div', 'rhythm-item-heading');
-    heading.append(createElement('strong', '', item.name), createElement('span', '', `${item.hours} 小时 · ${item.percent}%`));
-    const bar = createElement('div', 'rhythm-bar');
-    const fill = createElement('span');
+    const heading = createElement('div', 'rhythm-heading');
+    heading.append(createElement('strong', '', item.name), createElement('span', 'text-secondary', `${item.hours} 小时 · ${item.percent}%`));
+    const progress = createElement('div', 'progress');
+    const fill = createElement('div', 'progress-bar');
     fill.style.width = `${item.percent}%`;
-    bar.append(fill);
-    row.append(heading, bar, createElement('p', '', item.description));
+    progress.append(fill);
+    row.append(heading, progress, createElement('small', 'text-secondary d-block mt-1', item.description));
     return row;
   });
   document.querySelector('#rhythm-list').replaceChildren(...items);
 }
 
+function renderWeeklyTemplate(plan) {
+  const section = document.querySelector('#weekly-template-section');
+  const container = document.querySelector('#weekly-template-content');
+  const template = plan.weekly_template;
+  section.hidden = !template;
+  document.querySelector('#rhythm-section').hidden = Boolean(template);
+  container.replaceChildren();
+  if (!template) return;
+  if (typeof template === 'string') {
+    container.append(createElement('p', 'mb-0 analysis-card-content', template));
+    return;
+  }
+  if (Array.isArray(template)) {
+    const list = document.createElement('ol');
+    template.forEach((item) => list.append(createElement('li', 'mb-2', typeof item === 'string' ? item : JSON.stringify(item))));
+    container.append(list);
+    return;
+  }
+  if (typeof template === 'object') {
+    const list = createElement('dl', 'row mb-0');
+    Object.entries(template).forEach(([key, value]) => {
+      list.append(createElement('dt', 'col-sm-3', key), createElement('dd', 'col-sm-9', typeof value === 'string' ? value : JSON.stringify(value)));
+    });
+    container.append(list);
+  }
+}
+
+function renderRisks(plan) {
+  const section = document.querySelector('#risks-section');
+  section.hidden = !plan.risks?.length;
+  const items = (plan.risks || []).map((risk) => createElement('li', 'mb-2', risk));
+  document.querySelector('#risks-list').replaceChildren(...items);
+}
+
 function renderNextSteps(plan) {
-  const items = plan.nextSteps.map((step, index) => {
-    const item = document.createElement('li');
-    item.append(createElement('span', '', `0${index + 1}`), createElement('p', '', step));
-    return item;
-  });
+  const items = plan.nextSteps.map((step) => createElement('li', '', step));
   document.querySelector('#next-step-list').replaceChildren(...items);
 }
 
 function renderResult() {
   const { plan, meta } = currentRecord;
   document.querySelector('#result-goal').textContent = `${plan.goalLabel}方向`;
-  document.querySelector('#result-summary').textContent = `围绕${plan.profile.goal}目标，优先突破${plan.priorities[0].name}，用三个阶段把课程学习与目标实践连接起来。`;
+  document.querySelector('#result-summary').textContent = `围绕${plan.profile.goal}目标，优先突破${plan.priorities[0].name}，分阶段推进学习与目标实践。`;
   document.querySelector('#result-identity').textContent = `${plan.profile.grade} · ${plan.profile.major}`;
   document.querySelector('#result-hours').textContent = `${plan.profile.weeklyHours} 小时`;
   document.querySelector('#result-priority-count').textContent = `${plan.priorities.length} 门`;
   const notice = document.querySelector('#engine-notice');
   notice.textContent = meta.message;
-  notice.dataset.engine = meta.engine;
-  notice.classList.toggle('is-fallback', Boolean(meta.fallback));
-  document.querySelector('#result-disclaimer').textContent = `${meta.message}，仅供学习安排参考。涉及转专业、升学等重要决策时，请进一步咨询辅导员或专业教师。`;
+  notice.className = `alert no-print ${meta.fallback ? 'alert-warning' : meta.engine === 'dify' ? 'alert-success' : 'alert-info'}`;
+  document.querySelector('#result-disclaimer').textContent = `${meta.message}，仅供学习安排参考。重要决策请进一步咨询辅导员或专业教师。`;
   renderAnalysis(plan);
   renderPriorities(plan);
   renderPhases();
   renderRhythm(plan);
+  renderWeeklyTemplate(plan);
+  renderRisks(plan);
   renderNextSteps(plan);
   reviewInput.value = currentRecord.review;
   document.querySelector('#review-save-status').textContent = '输入后自动保存';
@@ -240,18 +330,18 @@ function updateLibraryCount() {
 function activateRecord(record, preserveDraft = false) {
   currentRecord = record;
   if (!preserveDraft) clearProfileDraft();
-  const profile = { ...record.plan.profile, courses: record.plan.courses.join('、') };
-  fillForm(profile, record.meta.requestedEngine || 'rule');
+  const profile = { ...record.plan.profile, courses: record.plan.courses?.join('、') || record.plan.profile.courses };
+  fillForm(profile);
   renderResult();
   updateLibraryCount();
 }
 
-async function generate(profile, engine) {
+async function generate(profile) {
   if (isGenerating) return;
   setGenerating(true);
   formError.hidden = true;
   try {
-    const result = await requestPlan(profile, engine);
+    const result = await requestPlan(profile, 'dify');
     const stored = createStoredPlan(result.plan, result.meta);
     activateRecord(stored.record);
     showView('result');
@@ -271,61 +361,89 @@ function renderLibrary() {
   const container = document.querySelector('#saved-plan-list');
   updateLibraryCount();
   if (!state.plans.length) {
-    container.replaceChildren(createElement('p', 'library-empty', '还没有保存的规划。生成第一份规划后，会自动出现在这里。'));
+    const empty = createElement('div', 'empty-state');
+    empty.append(createIcon('books'), createElement('h3', 'mt-3', '还没有保存的规划'), createElement('p', 'text-secondary', '生成第一份规划后，会自动出现在这里。'));
+    container.replaceChildren(empty);
     return;
   }
-  const items = state.plans.map((record) => {
-    const item = createElement('article', 'saved-plan-item');
-    const main = createElement('button', 'saved-plan-open');
-    main.type = 'button';
-    const title = createElement('span', 'saved-plan-title');
-    title.append(createElement('strong', '', record.title));
-    if (record.id === currentRecord?.id) title.append(createElement('span', 'current-plan-badge', '当前'));
+  const cards = state.plans.map((record) => {
     const progress = calculateTaskProgress(record.plan, record.completedTasks);
-    const date = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(record.updatedAt));
-    main.append(title, createElement('small', '', `${date} · 任务 ${progress.completed}/${progress.total}`));
-    main.addEventListener('click', () => {
+    const column = createElement('div', 'col-md-6 col-xl-4');
+    const card = createElement('article', 'card saved-plan-card');
+    const body = createElement('div', 'card-body');
+    const title = createElement('div', 'd-flex align-items-start justify-content-between gap-2 mb-2');
+    title.append(createElement('h3', 'card-title mb-0', record.title));
+    if (record.id === currentRecord?.id) title.append(createElement('span', 'badge bg-green-lt', '当前'));
+    const date = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(record.updatedAt));
+    const progressHeading = createElement('div', 'd-flex justify-content-between mb-1');
+    progressHeading.append(createElement('small', 'text-secondary', '任务进度'), createElement('strong', '', `${progress.completed}/${progress.total}`));
+    const bar = createElement('div', 'progress mb-4');
+    const fill = createElement('div', 'progress-bar');
+    fill.style.width = `${progress.percent}%`;
+    bar.append(fill);
+    const actions = createElement('div', 'card-actions d-flex gap-2');
+    const open = createElement('button', 'btn btn-primary flex-fill', '查看规划');
+    open.type = 'button';
+    open.addEventListener('click', () => {
       const selected = setActiveStoredPlan(record.id);
       if (selected) {
         activateRecord(selected);
-        libraryDialog.close();
         showView('result');
       }
     });
-    const remove = createElement('button', 'saved-plan-delete', '删除');
+    const remove = createElement('button', 'btn btn-outline-danger', '删除');
     remove.type = 'button';
-    remove.setAttribute('aria-label', `删除${record.title}`);
     remove.addEventListener('click', () => {
       if (!window.confirm(`确定删除“${record.title}”吗？任务进度和复盘也会一并删除。`)) return;
       const result = deleteStoredPlan(record.id);
       if (currentRecord?.id === record.id) {
         currentRecord = result.state.plans.find((plan) => plan.id === result.state.activePlanId) || null;
         if (currentRecord) activateRecord(currentRecord);
-        else showView('home');
       }
       renderLibrary();
       showToast('规划已删除');
     });
-    item.append(main, remove);
-    return item;
+    actions.append(open, remove);
+    body.append(title, createElement('p', 'text-secondary small', `${date} 更新`), progressHeading, bar, actions);
+    card.append(body);
+    column.append(card);
+    return column;
   });
-  container.replaceChildren(...items);
+  container.replaceChildren(...cards);
+}
+
+function applyTheme(theme) {
+  const normalized = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.bsTheme = normalized;
+  const icon = normalized === 'dark' ? 'sun' : 'moon';
+  document.querySelector('#theme-icon').style.setProperty('--icon', `url("/vendor/tabler/icons/${icon}.svg")`);
+  document.querySelector('#theme-toggle').setAttribute('aria-label', normalized === 'dark' ? '切换浅色模式' : '切换暗色模式');
+  try { localStorage.setItem('zhiya.theme', normalized); } catch {}
 }
 
 document.querySelectorAll('[data-route]').forEach((button) => {
-  button.addEventListener('click', () => showView(button.dataset.route));
+  button.addEventListener('click', () => {
+    if (button.dataset.route === 'form') showFormStep(1);
+    showView(button.dataset.route);
+  });
 });
 
+document.querySelector('#library-toggle').addEventListener('click', () => showView('library'));
+document.querySelector('#theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.bsTheme === 'dark' ? 'light' : 'dark'));
 document.querySelector('#home-sample').addEventListener('click', async () => {
-  fillForm(sampleProfile, 'rule');
-  await generate(sampleProfile, 'rule');
+  fillForm(sampleProfile);
+  await generate(sampleProfile);
 });
-
 document.querySelector('#fill-sample').addEventListener('click', () => {
-  fillForm(sampleProfile, form.elements.engine.value || 'rule');
+  fillForm(sampleProfile);
   saveDraft();
+  showFormStep(1);
   document.querySelector('#major').focus();
 });
+document.querySelector('#form-next').addEventListener('click', () => {
+  if (validateCurrentStep()) showFormStep(currentFormStep + 1);
+});
+document.querySelector('#form-prev').addEventListener('click', () => showFormStep(currentFormStep - 1));
 
 document.querySelectorAll('[data-hours]').forEach((button) => {
   button.addEventListener('click', () => {
@@ -334,7 +452,6 @@ document.querySelectorAll('[data-hours]').forEach((button) => {
     saveDraft();
   });
 });
-
 hoursInput.addEventListener('input', updateHoursOutput);
 form.addEventListener('input', saveDraft);
 form.addEventListener('change', saveDraft);
@@ -344,7 +461,6 @@ document.querySelector('#toggle-import').addEventListener('click', () => {
   const button = document.querySelector('#toggle-import');
   panel.hidden = !panel.hidden;
   button.setAttribute('aria-expanded', String(!panel.hidden));
-  button.textContent = panel.hidden ? '导入培养方案' : '收起导入';
   if (!panel.hidden) document.querySelector('#curriculum-text').focus();
 });
 
@@ -352,25 +468,25 @@ document.querySelector('#extract-courses').addEventListener('click', () => {
   const status = document.querySelector('#import-status');
   const courses = extractCourses(document.querySelector('#curriculum-text').value);
   status.hidden = false;
-  status.classList.toggle('is-error', !courses.length);
+  status.className = `alert mb-0 mt-3 ${courses.length ? 'alert-success' : 'alert-warning'}`;
   if (!courses.length) {
     status.textContent = '暂未识别出课程名。请尝试按“一行一门课程”粘贴，或直接在课程输入框中手动填写。';
     return;
   }
   document.querySelector('#courses').value = courses.join('、');
+  document.querySelector('#courses').dispatchEvent(new Event('input', { bubbles: true }));
   status.textContent = `已提取 ${courses.length} 门课程并填入课程输入框，请核对后手动调整。`;
 });
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  formError.hidden = true;
   if (!form.checkValidity()) {
     form.reportValidity();
     formError.textContent = '请补全必填信息，并确认每周学习时间在 1–60 小时之间。';
     formError.hidden = false;
     return;
   }
-  await generate(getProfile(), form.elements.engine.value || 'rule');
+  await generate(getProfile());
 });
 
 reviewInput.addEventListener('input', () => {
@@ -385,7 +501,6 @@ reviewInput.addEventListener('input', () => {
     document.querySelector('#review-save-status').textContent = result.persisted ? '已自动保存到本机' : '存储不可用，本次仅暂存于页面';
   }, 300);
 });
-
 reviewInput.addEventListener('blur', () => {
   if (!currentRecord) return;
   clearTimeout(reviewSaveTimer);
@@ -395,16 +510,6 @@ reviewInput.addEventListener('blur', () => {
   document.querySelector('#review-save-status').textContent = result.persisted ? '已自动保存到本机' : '存储不可用，本次仅暂存于页面';
 });
 
-document.querySelector('#library-toggle').addEventListener('click', () => {
-  renderLibrary();
-  libraryDialog.showModal();
-});
-
-document.querySelector('#library-close').addEventListener('click', () => libraryDialog.close());
-libraryDialog.addEventListener('click', (event) => {
-  if (event.target === libraryDialog) libraryDialog.close();
-});
-
 document.querySelector('#restart').addEventListener('click', () => {
   form.reset();
   clearProfileDraft();
@@ -412,15 +517,17 @@ document.querySelector('#restart').addEventListener('click', () => {
   updateHoursOutput();
   currentRecord = null;
   setActiveStoredPlan(null);
+  showFormStep(1);
   showView('home');
 });
-
 document.querySelector('#print-plan').addEventListener('click', () => window.print());
 window.addEventListener('popstate', () => showView(window.location.hash.slice(1) || 'home', false));
 
 const activeRecord = getActiveStoredPlan();
 if (activeRecord) activateRecord(activeRecord, true);
 const draft = readProfileDraft();
-if (draft) fillForm(draft.profile, draft.engine);
+if (draft) fillForm(draft.profile);
+applyTheme(document.documentElement.dataset.bsTheme);
 updateLibraryCount();
+showFormStep(1);
 showView(window.location.hash.slice(1) || 'home', false);

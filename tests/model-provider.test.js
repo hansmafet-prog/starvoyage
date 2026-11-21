@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateModelPlan, hasModelConfiguration } from '../src/server/model-provider.js';
+import { buildDifyInputs, generateModelPlan, hasDifyConfiguration, hasModelConfiguration, runDifyWorkflow } from '../src/server/model-provider.js';
 import { generatePlan } from '../src/planner.js';
 import { sampleProfile } from '../src/sample-data.js';
 
@@ -101,4 +101,97 @@ test('模型响应缺少文本、JSON 损坏或不是对象时均拒绝采用', 
     json: async () => ({ choices: [{ message: { content: JSON.stringify('plain text') } }] })
   }));
   await assert.rejects(generateModelPlan(sampleProfile, basePlan, configuredEnv), /不是有效对象/);
+});
+const difyEnv = {
+  DIFY_API_KEY: 'test-dify-key',
+  DIFY_BASE_URL: 'https://dify.example.test/v1///'
+};
+
+test('Dify 配置只要求非空白密钥，inputs 全部转为字符串并校验必填项', () => {
+  assert.equal(hasDifyConfiguration(difyEnv), true);
+  assert.equal(hasDifyConfiguration({}), false);
+  assert.equal(hasDifyConfiguration({ DIFY_API_KEY: '   ' }), false);
+  assert.deepEqual(buildDifyInputs(sampleProfile), {
+    courses: sampleProfile.courses,
+    goal: sampleProfile.goal,
+    grade: sampleProfile.grade,
+    weekly_hours: '12',
+    weaknesses: sampleProfile.performance
+  });
+  assert.deepEqual(buildDifyInputs({ courses: ' 数学 ', goal: ' 升学 ', weeklyHours: 0, weaknesses: ' 英语薄弱 ' }), {
+    courses: '数学', goal: '升学', grade: '', weekly_hours: '0', weaknesses: '英语薄弱'
+  });
+  assert.throws(() => buildDifyInputs({ ...sampleProfile, courses: ' ' }), /缺少必填 inputs/);
+  assert.throws(() => buildDifyInputs({ ...sampleProfile, goal: '' }), /缺少必填 inputs/);
+});
+
+test('未配置 Dify 时在发起网络请求前明确失败', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({ ok: true }));
+  await assert.rejects(runDifyWorkflow(sampleProfile, {}), /Dify 未配置/);
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('Dify blocking 请求参数正确并二次解析 outputs.plan JSON 字符串', async (t) => {
+  const rawPlan = { analysis: 'AI 分析', priorities: [], phases: [], weekly_template: '每周模板', risks: [] };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ status: 'succeeded', outputs: { plan: JSON.stringify(rawPlan) } })
+  }));
+
+  const plan = await runDifyWorkflow(sampleProfile, difyEnv);
+  assert.deepEqual(plan, rawPlan);
+  const [url, options] = fetchMock.mock.calls[0].arguments;
+  assert.equal(url, 'https://dify.example.test/v1/workflows/run');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.headers.Authorization, 'Bearer test-dify-key');
+  assert.equal(options.headers['Content-Type'], 'application/json');
+  assert.ok(options.signal instanceof AbortSignal);
+  assert.deepEqual(JSON.parse(options.body), {
+    inputs: buildDifyInputs(sampleProfile),
+    response_mode: 'blocking',
+    user: 'zhiya-web'
+  });
+});
+
+test('Dify 兼容嵌套 data 响应和已解析的规划对象，并使用默认基础地址', async (t) => {
+  const rawPlan = { analysis: '嵌套响应', priorities: [], phases: [], risks: [] };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ data: { status: 'succeeded', outputs: { plan: rawPlan } } })
+  }));
+  const plan = await runDifyWorkflow(sampleProfile, { DIFY_API_KEY: 'key', DIFY_BASE_URL: '' });
+  assert.deepEqual(plan, rawPlan);
+  assert.equal(fetchMock.mock.calls[0].arguments[0], 'https://api.dify.ai/v1/workflows/run');
+});
+
+test('Dify 非 2xx、失败状态、缺少输出和无效 JSON 均拒绝采用', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 429 }));
+  await assert.rejects(runDifyWorkflow(sampleProfile, difyEnv), /Dify 工作流请求失败/);
+
+  fetchMock.mock.mockImplementation(async () => ({ ok: true, json: async () => ({ status: 'failed' }) }));
+  await assert.rejects(runDifyWorkflow(sampleProfile, difyEnv), /Dify 工作流未成功完成/);
+
+  fetchMock.mock.mockImplementation(async () => ({ ok: true, json: async () => ({ status: 'succeeded', outputs: {} }) }));
+  await assert.rejects(runDifyWorkflow(sampleProfile, difyEnv), /Dify 工作流缺少规划输出/);
+
+  fetchMock.mock.mockImplementation(async () => ({ ok: true, json: async () => ({ status: 'succeeded', outputs: { plan: '{bad json' } }) }));
+  await assert.rejects(runDifyWorkflow(sampleProfile, difyEnv), SyntaxError);
+
+  fetchMock.mock.mockImplementation(async () => ({ ok: true, json: async () => ({ status: 'succeeded', outputs: { plan: '[]' } }) }));
+  await assert.rejects(runDifyWorkflow(sampleProfile, difyEnv), /Dify 规划 JSON 无效/);
+  assert.equal(fetchMock.mock.callCount(), 5);
+});
+
+test('Dify 服务端请求使用 30 秒超时并透传超时异常用于回退', async (t) => {
+  const timeoutMock = t.mock.method(AbortSignal, 'timeout', (milliseconds) => {
+    assert.equal(milliseconds, 30000);
+    return new AbortController().signal;
+  });
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.ok(options.signal instanceof AbortSignal);
+    throw new DOMException('连接超时', 'TimeoutError');
+  });
+  await assert.rejects(runDifyWorkflow(sampleProfile, difyEnv), (error) => error?.name === 'TimeoutError');
+  assert.equal(timeoutMock.mock.callCount(), 1);
+  assert.equal(fetchMock.mock.callCount(), 1);
 });

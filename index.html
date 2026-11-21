@@ -1,159 +1,141 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="知涯学业规划助手，根据课程现状、目标方向和每周可用时间生成阶段性学习规划。" />
-    <meta name="theme-color" content="#173f3a" />
+    <meta name="description" content="知涯学业规划助手，由 Dify 智能体工作流与本地规则共同驱动的学业规划 Web 应用。" />
+    <meta name="theme-color" content="#1f6f5c" />
     <link rel="icon" href="data:," />
+    <script>try{const t=localStorage.getItem('zhiya.theme');document.documentElement.dataset.bsTheme=t==='dark'?'dark':'light'}catch{}</script>
+    <link rel="stylesheet" href="./vendor/tabler/tabler.min.css" />
     <link rel="stylesheet" href="./src/styles.css" />
     <title>知涯 · 学业规划助手</title>
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳转到主要内容</a>
-    <header class="site-header">
-      <div class="container header-inner">
-        <button class="brand" type="button" data-route="home" aria-label="返回首页">
-          <span class="brand-mark" aria-hidden="true">知</span>
-          <span class="brand-text"><strong>知涯</strong><small>学业规划助手</small></span>
+    <nav class="navbar navbar-expand-md sticky-top border-bottom zhiya-navbar" aria-label="主导航">
+      <div class="container-xl">
+        <button class="navbar-brand btn btn-link text-decoration-none border-0 px-0" type="button" data-route="home" aria-label="返回首页">
+          <span class="brand-mark">知</span><span class="brand-copy"><strong>知涯</strong><small>学业规划助手</small></span>
         </button>
-        <div class="header-actions">
-          <button id="library-toggle" class="library-toggle" type="button" aria-haspopup="dialog">我的规划 <span id="library-count">0</span></button>
-          <ol class="header-steps" aria-label="规划流程">
-            <li data-step="home" class="is-active"><span>01</span>认识现状</li>
-            <li data-step="form"><span>02</span>描述目标</li>
-            <li data-step="result"><span>03</span>开始行动</li>
-          </ol>
+        <div class="navbar-nav flex-row align-items-center gap-2 ms-auto">
+          <button class="btn btn-ghost-secondary d-none d-sm-inline-flex" type="button" data-route="home"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/home.svg')" aria-hidden="true"></span>首页</button>
+          <button id="library-toggle" class="btn btn-ghost-secondary" type="button"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/list-details.svg')" aria-hidden="true"></span>我的规划 <span id="library-count" class="badge bg-green-lt ms-1">0</span></button>
+          <button id="theme-toggle" class="btn btn-icon btn-ghost-secondary" type="button" aria-label="切换暗色模式" title="切换暗色模式"><span id="theme-icon" class="icon-mask" style="--icon:url('/vendor/tabler/icons/moon.svg')" aria-hidden="true"></span></button>
         </div>
       </div>
-    </header>
+    </nav>
 
-    <main id="main-content">
-      <section id="home-view" class="view home-view" data-view="home">
-        <div class="container hero">
-          <div class="hero-copy">
-            <p class="eyebrow"><span></span>ACADEMIC COMPASS</p>
-            <h1>把远方的目标，<br />拆成<span>下一步。</span></h1>
-            <p class="hero-description">输入你的课程现状、目标方向与每周可用时间，获得一份清晰、具体、能执行的 12 周学习行动方案。</p>
-            <div class="hero-actions">
-              <button class="button button-primary button-large" type="button" data-route="form">开始规划 <span aria-hidden="true">→</span></button>
-              <button id="home-sample" class="button button-quiet button-large" type="button">示例快速演示</button>
+    <main id="main-content" class="page-wrapper">
+      <section id="home-view" class="view" data-view="home">
+        <div class="container-xl py-4 py-lg-5">
+          <div class="hero-panel overflow-hidden position-relative">
+            <div class="row align-items-center g-4 g-lg-5 p-4 p-lg-5">
+              <div class="col-lg-7">
+                <span class="badge bg-primary-lt mb-3"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/sparkles.svg')" aria-hidden="true"></span>DIFY WORKFLOW · 学业成长智能体</span>
+                <h1 class="display-5 fw-bold mb-3">把远方的目标，<br />拆成<span class="text-accent">下一步。</span></h1>
+                <p class="text-secondary lead mb-4">结合课程现状、目标方向和每周可用时间，生成清晰、具体、能执行的 12 周学习行动方案。</p>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                  <button class="btn btn-primary btn-lg" type="button" data-route="form">开始规划<span class="icon-mask" style="--icon:url('/vendor/tabler/icons/arrow-right.svg')" aria-hidden="true"></span></button>
+                  <button id="home-sample" class="btn btn-outline-primary btn-lg" type="button">示例快速演示</button>
+                </div>
+                <small class="text-secondary">优先 Dify 智能体 · 失败自动本地回退 · 无需登录</small>
+              </div>
+              <div class="col-lg-5">
+                <div class="card shadow-sm border-0 gamification-card">
+                  <div class="card-body p-4">
+                    <div class="d-flex align-items-center justify-content-between mb-4">
+                      <div><div class="subheader">LEARNING JOURNEY</div><h2 class="card-title mb-0">我的学习能量</h2></div>
+                      <span class="avatar avatar-lg bg-primary-lt"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/award.svg')" aria-hidden="true"></span></span>
+                    </div>
+                    <div class="row g-3 mb-4">
+                      <div class="col-6"><div class="p-3 rounded bg-surface-secondary h-100"><div class="d-flex align-items-center gap-2 text-accent mb-1"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/flame.svg')" aria-hidden="true"></span><strong id="streak-count">连续 0 天</strong></div><small class="text-secondary">完成任务即可打卡</small></div></div>
+                      <div class="col-6"><div class="p-3 rounded bg-surface-secondary h-100"><div class="d-flex align-items-center gap-2 text-primary mb-1"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/star.svg')" aria-hidden="true"></span><strong id="level-label">Lv.1</strong></div><small id="total-xp" class="text-secondary">0 XP</small></div></div>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2"><span class="text-secondary">等级进度</span><strong id="xp-label">0/100 XP</strong></div>
+                    <div class="progress progress-lg" role="progressbar" aria-label="等级经验进度" aria-valuemin="0" aria-valuemax="100"><div id="xp-progress" class="progress-bar" style="width:0%"></div></div>
+                    <small class="text-secondary d-block mt-2">每完成一个任务 +10 XP，每 100 XP 升一级</small>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="hero-note"><span class="status-dot"></span>默认本地规则生成 · 无需登录 · 规划保存在本机</div>
           </div>
-          <div class="hero-board" aria-label="规划流程示意">
-            <div class="board-heading"><div><small>YOUR 12-WEEK ROUTE</small><h2>学习航线图</h2></div><span class="board-badge">12 周</span></div>
-            <div class="route-line" aria-hidden="true"></div>
-            <article class="route-item is-current"><span class="route-number">01</span><div><small>第 1–2 周</small><h3>校准方向</h3><p>识别课程短板，明确目标差距</p></div><span class="route-state">起点</span></article>
-            <article class="route-item"><span class="route-number">02</span><div><small>第 3–6 周</small><h3>专项突破</h3><p>集中时间攻坚，形成可见成果</p></div><span class="route-state">进阶</span></article>
-            <article class="route-item"><span class="route-number">03</span><div><small>第 7–12 周</small><h3>应用复盘</h3><p>综合实践检验，调整下一阶段</p></div><span class="route-state">目标</span></article>
-            <div class="board-footer"><span>每周投入</span><strong>课程 60% · 目标 25% · 复盘 15%</strong></div>
+
+          <div class="row row-deck row-cards mt-4">
+            <div class="col-md-4"><article class="card feature-card"><div class="card-body"><span class="avatar bg-blue-lt mb-3"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/chart-dots-3.svg')" aria-hidden="true"></span></span><h3 class="card-title">看见差距</h3><p class="text-secondary mb-0">把课程基础与目标要求放在一起，先弄清楚最该补什么。</p></div></article></div>
+            <div class="col-md-4"><article class="card feature-card"><div class="card-body"><span class="avatar bg-green-lt mb-3"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/target.svg')" aria-hidden="true"></span></span><h3 class="card-title">聚焦重点</h3><p class="text-secondary mb-0">从当前课程中找出优先事项，不再平均分配有限精力。</p></div></article></div>
+            <div class="col-md-4"><article class="card feature-card"><div class="card-body"><span class="avatar bg-orange-lt mb-3"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/check.svg')" aria-hidden="true"></span></span><h3 class="card-title">落到行动</h3><p class="text-secondary mb-0">勾选任务积累 XP、记录每周复盘，让规划持续向前。</p></div></article></div>
           </div>
-        </div>
-        <div class="container principles" aria-label="产品特点">
-          <article><span class="principle-index">01</span><div><h2>看见差距</h2><p>把课程基础与目标要求放在一起，先弄清楚最该补什么。</p></div></article>
-          <article><span class="principle-index">02</span><div><h2>聚焦重点</h2><p>从当前课程中找出优先事项，不再平均分配有限精力。</p></div></article>
-          <article><span class="principle-index">03</span><div><h2>落到行动</h2><p>勾选阶段任务、记录每周复盘，让规划持续向前。</p></div></article>
         </div>
       </section>
 
-      <section id="form-view" class="view form-view" data-view="form" hidden>
-        <div class="container narrow-container">
-          <div class="section-heading">
-            <button class="back-button" type="button" data-route="home" aria-label="返回首页">← 返回</button>
-            <p class="eyebrow"><span></span>ABOUT YOUR JOURNEY</p>
-            <h1>先了解你，再规划路。</h1>
-            <p>不需要精确的完美答案，真实的学习现状更有助于确定优先级。</p>
-          </div>
-          <button id="fill-sample" class="sample-banner" type="button"><span><strong>第一次体验？</strong><small>填入计算机专业大二学生的示例信息</small></span><span class="sample-action">一键填入 →</span></button>
-
+      <section id="form-view" class="view" data-view="form" hidden>
+        <div class="container-xl page-narrow py-4 py-lg-5">
+          <div class="page-header mb-4"><div class="row align-items-center g-3"><div class="col"><div class="page-pretitle">CREATE YOUR PLAN</div><h1 class="page-title">先了解你，再规划路</h1><p class="text-secondary mb-0">三步完成信息填写，AI 不可用时也能正常生成。</p></div><div class="col-auto"><button id="fill-sample" class="btn btn-outline-primary" type="button"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/download.svg')" aria-hidden="true"></span>填入示例</button></div></div></div>
+          <ol class="steps steps-counter mb-4" aria-label="表单步骤">
+            <li class="step-item active" data-form-step-indicator="1">课程现状</li><li class="step-item" data-form-step-indicator="2">目标方向</li><li class="step-item" data-form-step-indicator="3">每周时间</li>
+          </ol>
           <form id="planner-form" novalidate>
-            <section class="form-card" aria-labelledby="basic-heading">
-              <div class="form-card-heading"><span>01</span><div><h2 id="basic-heading">你的学习现状</h2><p>课程与成绩用于判断当前基础和学习重点。</p></div></div>
-              <div class="field-grid two-columns">
-                <div class="field"><label for="major">专业 <span>必填</span></label><input id="major" name="major" type="text" maxlength="40" placeholder="例如：计算机科学与技术" autocomplete="off" required /></div>
-                <div class="field"><label for="grade">年级 <span>必填</span></label><select id="grade" name="grade" required><option value="">请选择当前年级</option><option>大一</option><option>大二</option><option>大三</option><option>大四</option><option>研一</option><option>研二</option><option>研三</option></select></div>
-              </div>
-              <div class="field">
-                <div class="field-label-row"><label for="courses">当前主要课程 <span>必填</span></label><button id="toggle-import" class="text-button" type="button" aria-expanded="false" aria-controls="import-panel">导入培养方案</button></div>
-                <textarea id="courses" name="courses" rows="2" maxlength="300" placeholder="例如：高等数学、数据结构、大学英语、程序设计" required></textarea>
-                <small class="field-hint">请使用顿号、逗号或换行分隔课程。</small>
-              </div>
-              <div id="import-panel" class="import-panel" hidden>
-                <label for="curriculum-text">粘贴培养方案或课表文本</label>
-                <textarea id="curriculum-text" rows="6" placeholder="可以按“一行一门课程”粘贴，也可以粘贴包含课程名称、学分、学时的课表文本"></textarea>
-                <div class="import-actions"><small>提取结果会填入课程输入框，请核对后使用。</small><button id="extract-courses" class="button button-secondary" type="button">提取课程</button></div>
-                <p id="import-status" class="import-status" role="status" hidden></p>
-              </div>
-              <div class="field"><label for="performance">当前成绩或薄弱课程 <span>必填</span></label><textarea id="performance" name="performance" rows="3" maxlength="500" placeholder="例如：高等数学 78 分；数据结构算法题不够熟练；英语阅读基础较好" required></textarea><small class="field-hint">可以写分数，也可以描述“基础较弱、做题不熟练”等情况。</small></div>
-            </section>
+            <input type="hidden" name="engine" value="dify" />
+            <div class="form-step" data-form-step="1">
+              <div class="card"><div class="card-header"><div><h2 class="card-title mb-1">你的学习现状</h2><small class="text-secondary">课程与成绩用于判断当前基础和学习重点</small></div><span class="badge bg-primary-lt ms-auto">第 1 步</span></div><div class="card-body">
+                <div class="row g-3 mb-3"><div class="col-md-7"><label class="form-label required" for="major">专业</label><input id="major" class="form-control" name="major" type="text" maxlength="40" placeholder="例如：计算机科学与技术" required /></div><div class="col-md-5"><label class="form-label required" for="grade">年级</label><select id="grade" class="form-select" name="grade" required><option value="">请选择当前年级</option><option>大一</option><option>大二</option><option>大三</option><option>大四</option><option>研一</option><option>研二</option><option>研三</option></select></div></div>
+                <div class="mb-3"><div class="d-flex justify-content-between align-items-center mb-2"><label class="form-label required mb-0" for="courses">当前主要课程</label><button id="toggle-import" class="btn btn-sm btn-ghost-primary" type="button" aria-expanded="false" aria-controls="import-panel"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/upload.svg')" aria-hidden="true"></span>导入培养方案</button></div><textarea id="courses" class="form-control" name="courses" rows="2" maxlength="300" placeholder="例如：高等数学、数据结构、大学英语、程序设计" required></textarea><small class="form-hint">使用顿号、逗号或换行分隔课程</small></div>
+                <div id="import-panel" class="card bg-surface-secondary border-0 mb-3" hidden><div class="card-body"><label class="form-label" for="curriculum-text">粘贴培养方案或课表文本</label><textarea id="curriculum-text" class="form-control" rows="5" placeholder="可以按“一行一门课程”粘贴，也可以粘贴包含课程名称、学分、学时的课表文本"></textarea><div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"><small class="text-secondary">提取后会覆盖课程输入框，请核对</small><button id="extract-courses" class="btn btn-secondary btn-sm" type="button">提取课程</button></div><div id="import-status" class="alert mb-0 mt-3" role="status" hidden></div></div></div>
+                <div><label class="form-label required" for="performance">当前成绩或薄弱课程</label><textarea id="performance" class="form-control" name="performance" rows="3" maxlength="500" placeholder="例如：高等数学 78 分；数据结构算法题不够熟练；英语阅读基础较好" required></textarea><small class="form-hint">可以写分数，也可以描述基础薄弱、做题不熟练等情况</small></div>
+              </div></div>
+            </div>
 
-            <section class="form-card" aria-labelledby="goal-heading">
-              <div class="form-card-heading"><span>02</span><div><h2 id="goal-heading">你的目标与节奏</h2><p>选择一个当前最重要的方向，集中投入更容易看到变化。</p></div></div>
-              <fieldset class="field goal-fieldset">
-                <legend>目标方向 <span>必填</span></legend>
-                <div class="goal-grid">
-                  <label class="goal-option"><input type="radio" name="goal" value="升学" required /><span class="goal-card"><strong>升学</strong><small>考研与学业深造</small></span></label>
-                  <label class="goal-option"><input type="radio" name="goal" value="就业" /><span class="goal-card"><strong>就业</strong><small>岗位与项目能力</small></span></label>
-                  <label class="goal-option"><input type="radio" name="goal" value="竞赛" /><span class="goal-card"><strong>竞赛</strong><small>赛题与作品实践</small></span></label>
-                  <label class="goal-option"><input type="radio" name="goal" value="转专业" /><span class="goal-card"><strong>转专业</strong><small>要求与知识衔接</small></span></label>
-                  <label class="goal-option"><input type="radio" name="goal" value="证书" /><span class="goal-card"><strong>证书</strong><small>备考与专项突破</small></span></label>
-                </div>
-              </fieldset>
-              <div class="field hours-field">
-                <div class="hours-label"><label for="weekly-hours">每周可投入学习时间 <span>必填</span></label><output id="hours-output" for="weekly-hours">12 小时 / 周</output></div>
-                <input id="weekly-hours" name="weeklyHours" type="number" min="1" max="60" step="1" value="12" required />
-                <div class="hours-presets" aria-label="快速选择每周学习时间"><button type="button" data-hours="6">6 小时</button><button type="button" data-hours="10">10 小时</button><button type="button" data-hours="15">15 小时</button><button type="button" data-hours="20">20 小时</button></div>
-                <small class="field-hint">指课余能够稳定投入的时间，建议按实际情况填写。</small>
-              </div>
-              <div class="field"><label for="notes">补充说明 <span class="optional">选填</span></label><textarea id="notes" name="notes" rows="3" maxlength="500" placeholder="例如：希望后端开发方向；白天课程较多，更适合晚上分段学习"></textarea></div>
-              <fieldset class="field engine-fieldset">
-                <legend>规划生成方式</legend>
-                <div class="engine-grid">
-                  <label><input type="radio" name="engine" value="rule" checked /><span><strong>本地规则</strong><small>默认、即时生成，不发送个人信息</small></span></label>
-                  <label><input type="radio" name="engine" value="model" /><span><strong>华为云大模型</strong><small>可选增强，需服务端配置；失败自动回退</small></span></label>
-                </div>
-              </fieldset>
-            </section>
-            <p id="form-error" class="form-error" role="alert" hidden></p>
-            <div class="form-actions"><p>规划默认保存在当前浏览器；选择大模型时会向所配置服务发送填写内容。</p><button id="generate-plan" class="button button-primary button-large" type="submit">生成我的规划 <span aria-hidden="true">→</span></button></div>
+            <div class="form-step" data-form-step="2" hidden>
+              <div class="card"><div class="card-header"><div><h2 class="card-title mb-1">当前最重要的目标</h2><small class="text-secondary">集中一个方向，更容易看到阶段变化</small></div><span class="badge bg-primary-lt ms-auto">第 2 步</span></div><div class="card-body"><fieldset><legend class="form-label required">目标方向</legend><div class="row g-3 goal-grid">
+                <div class="col-sm-6 col-lg-4"><label class="selection-card"><input type="radio" name="goal" value="升学" required /><span class="selection-content"><strong>升学</strong><small>考研与学业深造</small></span></label></div>
+                <div class="col-sm-6 col-lg-4"><label class="selection-card"><input type="radio" name="goal" value="就业" /><span class="selection-content"><strong>就业</strong><small>岗位与项目能力</small></span></label></div>
+                <div class="col-sm-6 col-lg-4"><label class="selection-card"><input type="radio" name="goal" value="竞赛" /><span class="selection-content"><strong>竞赛</strong><small>赛题与作品实践</small></span></label></div>
+                <div class="col-sm-6 col-lg-4"><label class="selection-card"><input type="radio" name="goal" value="转专业" /><span class="selection-content"><strong>转专业</strong><small>要求与知识衔接</small></span></label></div>
+                <div class="col-sm-6 col-lg-4"><label class="selection-card"><input type="radio" name="goal" value="证书" /><span class="selection-content"><strong>证书</strong><small>备考与专项突破</small></span></label></div>
+              </div></fieldset></div></div>
+            </div>
+
+            <div class="form-step" data-form-step="3" hidden>
+              <div class="card mb-3"><div class="card-header"><div><h2 class="card-title mb-1">你的每周节奏</h2><small class="text-secondary">按真实可用时间安排，不追求虚高任务量</small></div><span class="badge bg-primary-lt ms-auto">第 3 步</span></div><div class="card-body">
+                <div class="mb-4"><div class="d-flex justify-content-between align-items-center mb-2"><label class="form-label required mb-0" for="weekly-hours">每周可投入学习时间</label><output id="hours-output" class="badge bg-green-lt" for="weekly-hours">12 小时 / 周</output></div><input id="weekly-hours" class="form-control hours-input" name="weeklyHours" type="number" min="1" max="60" step="1" value="12" required /><div class="btn-group mt-2 hours-presets" aria-label="快速选择每周学习时间"><button class="btn btn-outline-secondary" type="button" data-hours="6">6 小时</button><button class="btn btn-outline-secondary" type="button" data-hours="10">10 小时</button><button class="btn btn-outline-secondary" type="button" data-hours="15">15 小时</button><button class="btn btn-outline-secondary" type="button" data-hours="20">20 小时</button></div></div>
+                <div><label class="form-label" for="notes">补充说明 <span class="badge bg-secondary-lt">选填</span></label><textarea id="notes" class="form-control" name="notes" rows="4" maxlength="500" placeholder="例如：希望后端开发方向；白天课程较多，更适合晚上分段学习"></textarea></div>
+              </div></div>
+              <div class="alert alert-info"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/sparkles.svg')" aria-hidden="true"></span><div><strong>智能规划说明</strong><div>优先调用 Dify 工作流，30 秒超时或异常时自动使用本地规则。规划保存在当前浏览器。</div></div></div>
+            </div>
+            <div id="form-error" class="alert alert-danger" role="alert" hidden></div>
+            <div class="d-flex justify-content-between align-items-center mt-4"><button id="form-back-home" class="btn btn-ghost-secondary" type="button" data-route="home">返回首页</button><div class="d-flex gap-2"><button id="form-prev" class="btn btn-secondary" type="button" hidden><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/arrow-left.svg')" aria-hidden="true"></span>上一步</button><button id="form-next" class="btn btn-primary" type="button">下一步<span class="icon-mask" style="--icon:url('/vendor/tabler/icons/arrow-right.svg')" aria-hidden="true"></span></button><button id="generate-plan" class="btn btn-primary" type="submit" hidden><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/sparkles.svg')" aria-hidden="true"></span>生成我的规划</button></div></div>
           </form>
         </div>
       </section>
 
-      <section id="result-view" class="view result-view" data-view="result" hidden>
-        <div class="container result-container">
-          <div class="result-toolbar no-print"><button class="back-button" type="button" data-route="form">← 调整信息</button><div><button id="restart" class="button button-quiet" type="button">重新规划</button><button id="print-plan" class="button button-secondary" type="button">打印 / 保存 PDF</button></div></div>
-          <p id="engine-notice" class="engine-notice no-print" role="status"></p>
-          <header class="result-hero">
-            <div class="result-hero-top"><p class="eyebrow light"><span></span>YOUR ACADEMIC ROUTE</p><span id="result-goal" class="goal-badge"></span></div>
-            <h1><span>你的</span> 12 周学习行动方案</h1>
-            <p id="result-summary"></p>
-            <dl class="result-metrics">
-              <div><dt>当前身份</dt><dd id="result-identity"></dd></div><div><dt>每周投入</dt><dd id="result-hours"></dd></div><div><dt>优先课程</dt><dd id="result-priority-count"></dd></div><div><dt>任务进度</dt><dd id="result-task-count">0/9</dd></div><div><dt>规划周期</dt><dd>12 周</dd></div>
-            </dl>
-          </header>
-          <section class="result-section" aria-labelledby="analysis-heading"><div class="result-section-heading"><div><p class="section-kicker">01 · STARTING POINT</p><h2 id="analysis-heading">先看清楚，你在哪里</h2></div><p>基于你填写的信息生成，不代替教师或专业导师意见。</p></div><div id="analysis-list" class="analysis-grid"></div></section>
-          <section class="result-section" aria-labelledby="priority-heading"><div class="result-section-heading"><div><p class="section-kicker">02 · FOCUS FIRST</p><h2 id="priority-heading">这些课程，优先处理</h2></div><p>建议将约 60% 的课外时间用于课程攻坚。</p></div><div id="priority-list" class="priority-list"></div></section>
-          <section class="result-section" aria-labelledby="phases-heading">
-            <div class="result-section-heading"><div><p class="section-kicker">03 · 12-WEEK ROUTE</p><h2 id="phases-heading">分阶段，把目标变成成果</h2></div><div class="overall-progress"><strong id="task-progress-text">0/9</strong><progress id="task-progress-bar" max="100" value="0" aria-label="任务完成进度"></progress></div></div>
-            <div id="phase-list" class="phase-grid"></div>
-          </section>
-          <section class="review-section" aria-labelledby="review-heading"><div><p class="section-kicker">WEEKLY REFLECTION</p><h2 id="review-heading">本周复盘</h2><p>记录完成了什么、遇到什么问题，以及下周准备怎样调整。</p></div><div class="review-editor"><label class="sr-only" for="weekly-review">本周复盘内容</label><textarea id="weekly-review" rows="5" maxlength="2000" placeholder="例如：本周完成了数据结构线性表复习，但树与图仍需加强；下周减少并行任务，优先完成两次专项练习。"></textarea><span id="review-save-status">输入后自动保存</span></div></section>
-          <section class="result-section rhythm-section" aria-labelledby="rhythm-heading"><div><p class="section-kicker">04 · WEEKLY RHYTHM</p><h2 id="rhythm-heading">建议每周这样分配</h2><p class="rhythm-intro">比例是起点，不是束缚。每两周根据完成情况微调。</p></div><div id="rhythm-list" class="rhythm-list"></div></section>
-          <section class="next-steps" aria-labelledby="next-heading"><div class="next-heading"><p class="section-kicker">05 · TAKE THE FIRST STEP</p><h2 id="next-heading">接下来，从这四件事开始</h2></div><ol id="next-step-list"></ol><div class="next-footer"><p>规划的价值不在于一次写得完美，而在于每周都有可验证的进展。</p><button class="button button-light no-print" type="button" data-route="form">按实际情况调整 →</button></div></section>
-          <p id="result-disclaimer" class="result-disclaimer">本规划仅供学习安排参考。涉及转专业、升学等重要决策时，请进一步咨询辅导员或专业教师。</p>
+      <section id="result-view" class="view" data-view="result" hidden>
+        <div class="container-xl py-4 py-lg-5">
+          <div class="page-header no-print result-page-header"><div class="row align-items-center g-3"><div class="col"><button class="btn btn-ghost-secondary px-0 mb-2" type="button" data-route="form">← 调整信息</button><div class="page-pretitle">YOUR ACADEMIC ROUTE</div><h1 class="page-title">12 周学习行动方案</h1></div><div class="col-auto ms-auto"><div class="d-flex flex-wrap gap-2"><button id="restart" class="btn btn-secondary" type="button">重新规划</button><button id="print-plan" class="btn btn-outline-primary" type="button">打印 / 保存 PDF</button></div></div></div></div>
+          <div id="engine-notice" class="alert no-print" role="status"></div>
+          <div class="card result-summary-card mb-4"><div class="card-body p-4"><div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4"><div><span id="result-goal" class="badge bg-primary-lt mb-2"></span><h2 id="result-summary" class="h3 mb-0"></h2></div><span class="avatar avatar-xl bg-primary-lt"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/books.svg')" aria-hidden="true"></span></span></div><div class="row g-3 result-metrics"><div class="col-6 col-md"><small class="text-secondary d-block">当前身份</small><strong id="result-identity"></strong></div><div class="col-6 col-md"><small class="text-secondary d-block">每周投入</small><strong id="result-hours"></strong></div><div class="col-6 col-md"><small class="text-secondary d-block">优先课程</small><strong id="result-priority-count"></strong></div><div class="col-6 col-md"><small class="text-secondary d-block">任务进度</small><strong id="result-task-count">0/9</strong></div><div class="col-6 col-md"><small class="text-secondary d-block">规划周期</small><strong>12 周</strong></div></div></div></div>
+
+          <section class="mb-4" aria-labelledby="analysis-heading"><div class="section-heading"><div><div class="page-pretitle">01 · STARTING POINT</div><h2 id="analysis-heading">先看清楚，你在哪里</h2></div></div><div id="analysis-list" class="row row-deck row-cards"></div></section>
+          <section class="mb-4" aria-labelledby="priority-heading"><div class="section-heading"><div><div class="page-pretitle">02 · FOCUS FIRST</div><h2 id="priority-heading">这些课程，优先处理</h2></div></div><div class="card"><div id="priority-list" class="list-group list-group-flush"></div></div></section>
+          <section class="mb-4" aria-labelledby="phases-heading"><div class="section-heading"><div><div class="page-pretitle">03 · 12-WEEK ROUTE</div><h2 id="phases-heading">分阶段，把目标变成成果</h2></div><div class="progress-summary"><strong id="task-progress-text">0/9</strong><div class="progress" role="progressbar" aria-label="任务完成进度" aria-valuemin="0" aria-valuemax="100"><div id="task-progress-bar" class="progress-bar" style="width:0%"></div></div></div></div><div id="phase-list" class="timeline"></div></section>
+
+          <section id="weekly-template-section" class="card mb-4" aria-labelledby="weekly-template-heading" hidden><div class="card-header"><h2 id="weekly-template-heading" class="card-title">每周学习模板</h2></div><div id="weekly-template-content" class="card-body"></div></section>
+          <section id="rhythm-section" class="card mb-4" aria-labelledby="rhythm-heading"><div class="card-header"><div><h2 id="rhythm-heading" class="card-title">建议每周这样分配</h2><small class="text-secondary">每两周根据完成情况微调</small></div></div><div id="rhythm-list" class="card-body"></div></section>
+          <section id="risks-section" class="card mb-4 border-orange" aria-labelledby="risks-heading" hidden><div class="card-header"><h2 id="risks-heading" class="card-title text-orange">风险与调整建议</h2></div><div class="card-body"><ul id="risks-list" class="mb-0"></ul></div></section>
+          <section class="card mb-4" aria-labelledby="review-heading"><div class="card-header"><div><h2 id="review-heading" class="card-title">本周复盘</h2><small class="text-secondary">记录进展、问题和下一步调整</small></div></div><div class="card-body"><label class="visually-hidden" for="weekly-review">本周复盘内容</label><textarea id="weekly-review" class="form-control" rows="4" maxlength="2000" placeholder="例如：本周完成了数据结构线性表复习，但树与图仍需加强；下周减少并行任务。"></textarea><small id="review-save-status" class="text-secondary d-block mt-2">输入后自动保存</small></div></section>
+          <section class="card next-steps-card mb-4" aria-labelledby="next-heading"><div class="card-header"><h2 id="next-heading" class="card-title">接下来，从这四件事开始</h2></div><div class="card-body"><ol id="next-step-list" class="next-step-list"></ol><button class="btn btn-primary no-print" type="button" data-route="form">按实际情况调整 →</button></div></section>
+          <p id="result-disclaimer" class="text-secondary small text-center"></p>
         </div>
+      </section>
+
+      <section id="library-view" class="view" data-view="library" hidden>
+        <div class="container-xl py-4 py-lg-5"><div class="page-header mb-4"><div class="row align-items-center g-3"><div class="col"><div class="page-pretitle">YOUR SAVED PLANS</div><h1 class="page-title">我的规划</h1><p class="text-secondary mb-0">规划、任务和复盘保存在当前浏览器，最多保留 30 份。</p></div><div class="col-auto"><button class="btn btn-primary" type="button" data-route="form"><span class="icon-mask" style="--icon:url('/vendor/tabler/icons/plus.svg')" aria-hidden="true"></span>新建规划</button></div></div></div><div id="saved-plan-list" class="row row-deck row-cards"></div></div>
       </section>
     </main>
 
-    <dialog id="library-dialog" class="library-dialog" aria-labelledby="library-heading">
-      <div class="library-header"><div><p class="section-kicker">YOUR SAVED PLANS</p><h2 id="library-heading">我的规划</h2></div><button id="library-close" class="dialog-close" type="button" aria-label="关闭规划库">×</button></div>
-      <p class="library-description">规划、任务进度和复盘仅保存在当前浏览器，最多保留 30 份。</p>
-      <div id="saved-plan-list" class="saved-plan-list"></div>
-    </dialog>
-    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-    <footer class="site-footer no-print"><div class="container"><span>知涯 · 学业规划助手</span><span>华为开发者大赛桂电站智能体创新赛 · v0.2.0</span></div></footer>
+    <div id="toast" class="toast-notification" role="status" aria-live="polite" hidden></div>
+    <footer class="footer no-print border-top"><div class="container-xl py-3"><div class="d-flex flex-wrap justify-content-between gap-2 text-secondary small"><span>知涯 · 学业规划助手 v0.3.0</span><span>UI：Tabler 1.7.5 与 Tabler Icons 3.52.0 · <a href="./vendor/tabler/LICENSE" target="_blank" rel="noopener">MIT 许可</a> / <a href="/vendor/tabler/icons/LICENSE" target="_blank" rel="noopener">图标许可</a></span></div></div></footer>
+    <script src="./vendor/tabler/tabler.min.js"></script>
     <script type="module" src="./src/app.js"></script>
   </body>
 </html>

@@ -1,3 +1,48 @@
+const DEFAULT_DIFY_BASE_URL = 'https://api.dify.ai/v1';
+
+export function hasDifyConfiguration(env = process.env) {
+  return typeof env.DIFY_API_KEY === 'string' && env.DIFY_API_KEY.trim().length > 0;
+}
+
+export function buildDifyInputs(profile) {
+  const inputs = {
+    courses: String(profile.courses || '').trim(),
+    goal: String(profile.goal || '').trim(),
+    grade: String(profile.grade || '').trim(),
+    weekly_hours: String(profile.weeklyHours ?? '').trim(),
+    weaknesses: String(profile.performance || profile.weaknesses || '').trim()
+  };
+  if (!inputs.courses || !inputs.goal) throw new Error('Dify 缺少必填 inputs');
+  return inputs;
+}
+
+export async function runDifyWorkflow(profile, env = process.env) {
+  if (!hasDifyConfiguration(env)) throw new Error('Dify 未配置');
+  const baseUrl = (env.DIFY_BASE_URL || DEFAULT_DIFY_BASE_URL).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/workflows/run`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${env.DIFY_API_KEY}`
+    },
+    body: JSON.stringify({
+      inputs: buildDifyInputs(profile),
+      response_mode: 'blocking',
+      user: 'zhiya-web'
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+  if (!response.ok) throw new Error('Dify 工作流请求失败');
+  const data = await response.json();
+  const workflow = data?.data && typeof data.data === 'object' ? data.data : data;
+  if (workflow?.status !== 'succeeded') throw new Error('Dify 工作流未成功完成');
+  const output = workflow?.outputs?.plan;
+  if (!output) throw new Error('Dify 工作流缺少规划输出');
+  const plan = typeof output === 'string' ? JSON.parse(output) : output;
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Dify 规划 JSON 无效');
+  return plan;
+}
+
 export function hasModelConfiguration(env = process.env) {
   return ['HUAWEI_CLOUD_API_URL', 'HUAWEI_CLOUD_API_KEY', 'HUAWEI_CLOUD_MODEL']
     .every((key) => typeof env[key] === 'string' && env[key].trim().length > 0);

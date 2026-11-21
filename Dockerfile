@@ -5,6 +5,7 @@ COPY package.json ./
 COPY server.js ./
 COPY index.html ./
 COPY src ./src
+COPY vendor ./vendor
 RUN addgroup -S app && adduser -S app -G app && chown -R app:app /app
 USER app
 EXPOSE 4173
