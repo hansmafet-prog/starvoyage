@@ -16,7 +16,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 
 const maasReady = () => typeof process.env.MAAS_API_KEY === 'string' && process.env.MAAS_API_KEY.trim().length > 0;
 const maasBase = () => (process.env.MAAS_BASE_URL || 'https://api.modelarts-maas.com/v2').replace(/\/+$/, '');
-const maasModel = () => process.env.MAAS_MODEL || 'DeepSeek-V3.2';
+const maasModel = () => process.env.MAAS_MODEL || 'qwen-plus';
 
 const SYSTEM_CHAT = '你是「桂小星」，桂林电子科技大学学业生涯导航助手星航的AI顾问。面向中国大学生（尤其桂电），回答保研/考研/就业/考公/出国/竞赛/证书/学习方法/转专业等问题。要求：中文、具体可执行、分点清晰、结合大一到大四时间线；不虚构学校政策与数据，政策类提醒以学校官方通知为准；语气温暖鼓励、简洁不啰嗦；适当用**加粗**与- 分点。';
 const SYSTEM_PLAN = '你是大学生学业规划引擎。根据用户profile（courses课程、goal目标、grade年级、weeklyHours每周小时、performance薄弱点）输出纯JSON（不要Markdown代码块、不要解释），结构：{"analysis":"一段150字内现状与目标差距分析","priorities":[{"name":"课程名","reason":"理由","action":"具体动作","weeklyHours":数字}],"phases":[{"weeks":"第1-4周","focus":"阶段主题","tasks":["任务1","任务2","任务3"]}恰好3个阶段],"weekly_template":{"monday":"...","tuesday":"...","wednesday":"...","thursday":"...","friday":"...","saturday":"...","sunday":"..."},"risks":["风险提醒1","风险提醒2"]}。priorities 3-4项且weeklyHours总和不超过weeklyHours；tasks每阶段3-4条、可执行、含检查点；不虚构成绩与政策。';
@@ -77,6 +77,9 @@ async function handlePlan(req, res) {
     const data = await upstream.json();
     let content = data?.choices?.[0]?.message?.content || '';
     content = content.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    // 模型可能在 JSON 前后附加说明文字：截取首个 { 到末个 } 再解析
+    const bs = content.indexOf('{'), be = content.lastIndexOf('}');
+    if (bs >= 0 && be > bs) content = content.slice(bs, be + 1);
     const plan = JSON.parse(content);
     if (!plan || typeof plan !== 'object' || !Array.isArray(plan.phases)) throw new Error('bad plan');
     return json(res, 200, { plan, meta: { engine: 'maas', model: maasModel(), fallback: false, message: '当前由华为云 MaaS DeepSeek 生成' } });
