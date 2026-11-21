@@ -22,7 +22,7 @@ after(() => { child?.kill(); });
 
 test('health 报告未配置 MaaS', async () => {
   const r = await fetch(`${BASE}/api/health`); const j = await r.json();
-  assert.equal(r.status, 200); assert.equal(j.maas, false);
+  assert.equal(r.status, 200); assert.equal(j.maas, false); assert.equal(j.configured, false);
 });
 
 test('首页与静态资源可达', async () => {
@@ -69,4 +69,32 @@ test('无密钥时 chat 以 SSE DONE 结束', async () => {
 test('chat 非法消息返回 400', async () => {
   const r = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [] }) });
   assert.equal(r.status, 400);
+});
+
+test('共享规则模块可供浏览器导入', async () => {
+  const p = await fetch(`${BASE}/shared/planner.js`); const pt = await p.text();
+  assert.equal(p.status, 200); assert.ok(pt.includes('export function generatePlan'));
+  const c = await fetch(`${BASE}/shared/course-parser.js`); const ct = await c.text();
+  assert.equal(c.status, 200); assert.ok(ct.includes('export function extractCourses'));
+});
+
+test('HEAD 请求返回空头体', async () => {
+  const r = await fetch(`${BASE}/`, { method: 'HEAD' });
+  assert.equal(r.status, 200); assert.equal((await r.text()).length, 0);
+});
+
+test('借共享前缀穿越仍被拒绝', async () => {
+  const { default: http } = await import('node:http');
+  const status = await new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: PORT, path: '/shared/../../server-next.js', method: 'GET' }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject); req.end();
+  });
+  assert.equal(status, 403);
+});
+
+test('自定义目标保留原文不误回退就业', async () => {
+  const r = await fetch(`${BASE}/api/plan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile: { courses: '高等数学、C语言', goal: '转机器人方向', grade: '大一', weeklyHours: 10 }, engine: 'rule' }) });
+  const j = await r.json();
+  assert.equal(j.plan.goalLabel, '转机器人方向');
+  assert.ok(j.plan.phases.length >= 3);
 });

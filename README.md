@@ -33,8 +33,8 @@ npm run dev:v3       # 历史版本知涯 v0.3，http://127.0.0.1:4173
 
 ```dotenv
 MAAS_API_KEY=你的密钥
-MAAS_BASE_URL=https://api.modelarts-maas.com/v2
-MAAS_MODEL=DeepSeek-V3.2
+MAAS_BASE_URL=https://maas.qianwenaiapi.com/compatible-mode/v1
+MAAS_MODEL=qwen-plus
 ```
 
 - 接口为 OpenAI 兼容 `POST {MAAS_BASE_URL}/chat/completions`，因此任何兼容服务商（华为云 MaaS、DeepSeek 官方、SiliconFlow 等）只需改这三个变量。
@@ -66,7 +66,7 @@ v0.4 基线：82 项测试全部通过（v0.3 的 74 项保持兼容 + 星航服
 - 服务：`zhiya.service` → `node /opt/zhiya/server-next.js`，PORT=4173。
 - nginx 80 反代 4173；`/api/` 单独关闭缓冲并放宽读超时以支持 SSE。
 - 一键脚本：仓库外 `deploy-zhiya.ps1`（上传全仓 → 重写 unit → restart → nginx 校验）。
-- Docker 镜像（`Dockerfile`）仍构建 v0.3 历史版本，供离线演示备选。
+- Docker 镜像（`Dockerfile`）已切换构建星航 v0.4，默认容器端口 4174，包含 `app-next/`、共享规则引擎和课程解析器。
 
 ## 目录结构
 
@@ -112,6 +112,10 @@ v0.4 基线：82 项测试全部通过（v0.3 的 74 项保持兼容 + 星航服
 ### v0.4.0
 
 品牌升级为星航 StarVoyage：进场动画、吉祥物桂小星、校徽抬头、极光星野视觉与八大功能舱位；AI 大脑由 Dify 工作流改为大模型 API 直连（SSE 流式），保留本地规则兜底；新增路线图、赛事日历、方向探索、番茄钟与数据迁移。
+
+### v0.4.3
+
+修复自定义目标误回退为就业、聊天刷新角色错乱、空规划误保存和课程表未真正提取等问题；增加浏览器端离线规则回退、MaaS 配置加载、规划完整性校验与动态模型文案，Docker 默认部署切换为 v4，并统一 Node.js 版本和配置说明。
 
 ## 团队协作
 
