@@ -43,6 +43,17 @@ const goalConfigs = {
 
 const weaknessPattern = /薄弱|较弱|不熟|不够|困难|吃力|不及格|挂科|补考|基础差|缺乏|不会|不熟练|混淆/;
 
+function customGoalConfig(goal) {
+  return {
+    keywords: ['数学', '英语', '程序', '数据', '算法', '数据库', '网络', '软件', '项目', '物理', '电路'],
+    shortAction: `把“${goal}”拆成可衡量的成果与验收标准，对照当前课程找出差距`,
+    midAction: `围绕“${goal}”安排专项练习和真实任务，每周记录可验证的进展`,
+    stageAction: `围绕“${goal}”完成一次综合检验，整理成果并复盘下一阶段`,
+    outcome: `形成与“${goal}”对应的成果记录、练习证据和复盘结论`,
+    next: `把“${goal}”写成一个有完成标准和截止时间的里程碑`
+  };
+}
+
 export function parseCourses(value) {
   const seen = new Set();
   return String(value || '')
@@ -60,27 +71,20 @@ function getCourseSituation(course, performance) {
   const clause = performance.split(/[。；;，,\n]/).find((item) => item.includes(course)) || '';
   const scoreMatch = clause.match(/(\d{1,3})(?:\.\d+)?\s*分?/);
   const score = scoreMatch ? Number(scoreMatch[1]) : null;
-  return {
-    mentioned: Boolean(clause),
-    weak: weaknessPattern.test(clause) || (score !== null && score < 60),
-    score
-  };
+  return { mentioned: Boolean(clause), weak: weaknessPattern.test(clause) || (score !== null && score < 60), score };
 }
 
-function buildPriorities(courses, performance, goal, hours) {
-  const config = goalConfigs[goal];
+function buildPriorities(courses, performance, goal, hours, config) {
   const ranked = courses.map((course, index) => {
     const situation = getCourseSituation(course, performance);
     const relevant = config.keywords.some((keyword) => course.includes(keyword));
     const score = (situation.weak ? 5 : 0) + (relevant ? 3 : 0) + (situation.mentioned ? 1 : 0) - index * 0.1;
     return { course, index, relevant, ...situation, score };
   }).sort((a, b) => b.score - a.score || a.index - b.index);
-
   const count = Math.min(ranked.length, hours < 3 ? 1 : hours < 6 ? 2 : 3);
   const selected = ranked.slice(0, count);
   const weights = [0.5, 0.3, 0.2];
   const courseBudget = Math.max(0.5, Math.round(hours * 0.6 * 2) / 2);
-
   return selected.map((item, index) => {
     const weeklyHours = Math.max(0.5, Math.round(courseBudget * weights[index] * 2) / 2);
     let reason = '这是当前课程体系中的重要组成，建议先建立稳定的学习节奏。';
@@ -96,54 +100,34 @@ function buildPriorities(courses, performance, goal, hours) {
   });
 }
 
-function buildAnalysis(profile, courses, priorities) {
+function buildAnalysis(profile, courses, priorities, config) {
   const hours = profile.weeklyHours;
   const weakness = priorities.find((item) => item.level === '优先攻坚');
   let timeText = `每周约 ${hours} 小时可用于课外提升，建议采用“课程 60% + 目标 25% + 复盘 15%”的分配方式。`;
   if (hours < 6) timeText = `每周约 ${hours} 小时，时间较紧张。应减少并行任务，先保证一门重点课程和一个目标动作持续推进。`;
   else if (hours >= 20) timeText = `每周约 ${hours} 小时，时间较充裕。可以增加练习与项目投入，但仍要保留复盘和休息时间，避免长时间低效学习。`;
-
   return [
-    {
-      title: '课程基础',
-      label: '现状',
-      content: `本阶段关注 ${courses.slice(0, 4).join('、')}。从描述看，建议先以“${weakness.name}”为切入口，用可验证的练习补齐关键基础。`
-    },
-    {
-      title: `${profile.goal}目标`,
-      label: '方向',
-      content: goalConfigs[profile.goal].shortAction + '。先把目标转成具体标准，再决定学习内容。'
-    },
-    {
-      title: '时间节奏',
-      label: '资源',
-      content: timeText
-    }
+    { title: '课程基础', label: '现状', content: `本阶段关注 ${courses.slice(0, 4).join('、')}。从描述看，建议先以“${weakness.name}”为切入口，用可验证的练习补齐关键基础。` },
+    { title: `${profile.goal}目标`, label: '方向', content: config.shortAction + '。先把目标转成具体标准，再决定学习内容。' },
+    { title: '时间节奏', label: '资源', content: timeText }
   ];
 }
 
-function buildPhases(profile, priorities) {
-  const config = goalConfigs[profile.goal];
+function buildPhases(profile, priorities, config) {
   const first = priorities[0].name;
   return [
     {
-      period: '第 1–2 周',
-      title: '校准与补基础',
-      focus: '把问题看清楚，把节奏建立起来',
+      period: '第 1–2 周', title: '校准与补基础', focus: '把问题看清楚，把节奏建立起来',
       tasks: [`梳理${first}的知识框架，通过基础练习定位具体薄弱点`, config.shortAction, '固定每周学习时段，建立简单的任务与复盘记录'],
       outcome: '一份差距清单、一张每周时间表、一个可追踪的学习记录'
     },
     {
-      period: '第 3–6 周',
-      title: '专项突破',
-      focus: '围绕优先课程与目标集中投入',
+      period: '第 3–6 周', title: '专项突破', focus: '围绕优先课程与目标集中投入',
       tasks: [`持续推进${priorities.map((item) => item.name).slice(0, 2).join('、')}的专项练习`, config.midAction, '每两周检查一次完成度，对未完成任务缩减范围而非简单顺延'],
       outcome: '课程练习记录、可展示的阶段成果、每两周一次的复盘结论'
     },
     {
-      period: '第 7–12 周',
-      title: '综合应用与复盘',
-      focus: '用真实任务检验学习效果',
+      period: '第 7–12 周', title: '综合应用与复盘', focus: '用真实任务检验学习效果',
       tasks: ['通过综合练习、项目或模拟考核检验前期学习成果', config.stageAction, '汇总成果与不足，确定下一轮 12 周需要保留和调整的策略'],
       outcome: config.outcome
     }
@@ -151,7 +135,9 @@ function buildPhases(profile, priorities) {
 }
 
 export function generatePlan(input) {
-  const goal = goalConfigs[input.goal] ? input.goal : '就业';
+  const requestedGoal = String(input.goal || '').trim();
+  const goal = requestedGoal || '就业';
+  const config = goalConfigs[goal] || customGoalConfig(goal);
   const weeklyHours = Math.min(60, Math.max(1, Number(input.weeklyHours) || 8));
   const courses = parseCourses(input.courses);
   if (!courses.length) courses.push('专业核心课');
@@ -163,18 +149,17 @@ export function generatePlan(input) {
     goal,
     weeklyHours
   };
-  const priorities = buildPriorities(courses, profile.performance, goal, weeklyHours);
+  const priorities = buildPriorities(courses, profile.performance, goal, weeklyHours, config);
   const courseTime = Math.round(weeklyHours * 0.6 * 10) / 10;
   const goalTime = Math.round(weeklyHours * 0.25 * 10) / 10;
   const reviewTime = Math.round((weeklyHours - courseTime - goalTime) * 10) / 10;
-
   return {
     profile,
     courses,
     goalLabel: goal,
-    analysis: buildAnalysis(profile, courses, priorities),
+    analysis: buildAnalysis(profile, courses, priorities, config),
     priorities,
-    phases: buildPhases(profile, priorities),
+    phases: buildPhases(profile, priorities, config),
     weeklyRhythm: [
       { name: '课程攻坚', hours: courseTime, percent: 60, description: '优先课程、基础练习与错题复盘' },
       { name: '目标行动', hours: goalTime, percent: 25, description: `围绕${goal}开展信息调研、练习或项目实践` },
@@ -182,7 +167,7 @@ export function generatePlan(input) {
     ],
     nextSteps: [
       `今天先为“${priorities[0].name}”安排一次 30–45 分钟的基础诊断，记录真正不会的内容`,
-      goalConfigs[goal].next,
+      config.next,
       '把每周时间写进日程，优先保留课程攻坚与复盘时段',
       '两周后用完成率、练习正确率或阶段作品检查效果，再调整任务量'
     ]

@@ -1,5 +1,7 @@
 /* ===== 星航 StarVoyage · 应用核心（原生 JS，零依赖） ===== */
 import { INTRO_LINES, QUICK_ASKS, DIRECTIONS, ROADMAP, CALENDAR, WEEK_TEMPLATE, MOODS } from './data.js';
+import { extractCourses } from '/shared/course-parser.js';
+import { generatePlan } from '/shared/planner.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -99,7 +101,7 @@ $('#themeBtn').onclick = () => setTheme(document.documentElement.dataset.theme =
 let ENGINE = { maas: false };
 fetch('api/health').then((r) => r.json()).then((h) => { ENGINE = h; paintEngine(); }).catch(() => paintEngine());
 function paintEngine() {
-  const txt = ENGINE.maas ? `大模型直连 · ${ENGINE.model || 'AI'}` : '本地规则引擎 · 离线兜底';
+  const txt = ENGINE.maas ? `大模型已配置 · ${ENGINE.model || 'AI'}` : '本地规则引擎 · 离线兜底';
   $('#engineTag').textContent = txt; $('#chatEngineTag').textContent = txt; $('#planEngineTag').textContent = txt;
 }
 
@@ -151,7 +153,7 @@ async function stream(messages, onDelta, signal) {
     for (const ln of lines) {
       if (!ln.startsWith('data:')) continue;
       const payload = ln.slice(5).trim(); if (payload === '[DONE]') return;
-      try { const j = JSON.parse(payload); const d = j.choices?.[0]?.delta?.content; if (d) onDelta(d); } catch { /* ignore */ }
+      try { const j = JSON.parse(payload); if (j.error) throw new Error('upstream'); const d = j.choices?.[0]?.delta?.content; if (d) onDelta(d); } catch (error) { if (error.message === 'upstream') throw error; }
     }
   }
 }
@@ -177,8 +179,9 @@ async function typewrite(text, onDelta) { for (const ch of text) { onDelta(ch); 
 
 /* ---------- 聊天视图 ---------- */
 function bubble(role, html) {
-  const d = document.createElement('div'); d.className = 'msg ' + (role === 'me' ? 'me' : 'ai');
-  d.innerHTML = role === 'me' ? `<div class="bub">${html}</div>` : `<div class="av"></div><div class="bub">${html}</div>`;
+  const own = role === 'me' || role === 'user';
+  const d = document.createElement('div'); d.className = 'msg ' + (own ? 'me' : 'ai');
+  d.innerHTML = own ? `<div class="bub">${html}</div>` : `<div class="av"></div><div class="bub">${html}</div>`;
   $('#chatLog').appendChild(d); $('#chatLog').scrollTop = 1e9; return d;
 }
 function paintChips() { $('#qChips').innerHTML = QUICK_ASKS.map((q) => `<button>${esc(q)}</button>`).join(''); $$('#qChips button').forEach((b) => b.onclick = () => { $('#chatInput').value = b.textContent; sendChat(); }); }
@@ -222,11 +225,29 @@ function normalizePlan(raw) {
   const risks = (Array.isArray(p.risks) ? p.risks : []).map(String);
   return { analysis, priorities, phases, weekly_template: wt, risks };
 }
+function usablePlan(plan) {
+  return plan.priorities.length > 0 && plan.phases.length >= 3 && plan.phases.every((phase) => phase.tasks.length > 0);
+}
+function normalizedCourses() {
+  const raw = $('#fCourses').value.trim();
+  const extracted = extractCourses(raw);
+  return { raw, courses: extracted.length ? extracted.join('、') : raw, count: extracted.length };
+}
+$('#courseExtract').onclick = () => {
+  const result = normalizedCourses();
+  if (!result.raw) { toast('请先粘贴培养方案或课表文本'); return; }
+  if (!result.count) { toast('暂未识别出课程名，请按一行一门课程粘贴或手动修改'); return; }
+  $('#fCourses').value = result.courses;
+  toast(`已提取 ${result.count} 门课程，请核对后使用`);
+};
+function localPlanResult(profile) {
+  return { plan: generatePlan(profile), meta: { engine: 'rule', fallback: true, message: 'AI 暂不可用，已用本地规则生成' } };
+}
 const SAMPLE = { courses: '高等数学、C语言程序设计、大学英语、工程热力学', goal: '期末高数90+、通过英语四级、C语言指针彻底搞懂', grade: '大一', hours: 15, weak: '指针理解困难；周三下午有实验课；英语阅读偏弱' };
 $('#planSample').onclick = () => { $('#fCourses').value = SAMPLE.courses; $('#fGoal').value = SAMPLE.goal; $('#fGrade').value = SAMPLE.grade; $('#fHours').value = SAMPLE.hours; $('#fWeak').value = SAMPLE.weak; toast('示例已填入，直接生成'); };
 let planning = false;
 $('#planGo').onclick = async () => {
-  const courses = $('#fCourses').value.trim(), goal = $('#fGoal').value.trim();
+  const courses = normalizedCourses().courses, goal = $('#fGoal').value.trim();
   if (!courses || !goal) { toast('课程和目标方向必填哦'); return; }
   if (planning) return; planning = true; $('#planGo').disabled = true;
   const profile = { courses, goal, grade: $('#fGrade').value, weeklyHours: Number($('#fHours').value) || 12, performance: $('#fWeak').value.trim() };
@@ -238,13 +259,20 @@ $('#planGo').onclick = async () => {
   try {
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 70000);
     const res = await fetch('api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile }), signal: ctl.signal });
-    clearTimeout(to); result = await res.json();
+    clearTimeout(to);
+    if (!res.ok) throw new Error('bad response');
+    result = await res.json();
     if (!result?.plan) throw new Error('bad');
   } catch { result = null; }
   clearInterval(stage); sts.forEach((s) => s.classList.add('done', 'on'));
-  if (!result) { toast('AI 暂不可用，已用本地规则生成'); result = await fetch('api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile, engine: 'rule' }) }).then((r) => r.json()).catch(() => null); }
-  if (!result) { box.innerHTML = ''; planning = false; $('#planGo').disabled = false; toast('生成失败，请重试'); return; }
-  const plan = normalizePlan(result.plan);
+  if (!result) { toast('AI 暂不可用，已用本地规则生成'); result = localPlanResult(profile); }
+  let plan = normalizePlan(result.plan);
+  if (!usablePlan(plan) && result.meta?.engine !== 'rule') {
+    toast('AI 返回内容不完整，已用本地规则生成');
+    result = localPlanResult(profile);
+    plan = normalizePlan(result.plan);
+  }
+  if (!usablePlan(plan)) { box.innerHTML = ''; planning = false; $('#planGo').disabled = false; toast('生成失败，请重试'); return; }
   const rec = { id: uid(), profile, plan, meta: result.meta || { engine: 'rule' }, created: today() };
   S.plans.unshift(rec); if (S.plans.length > 12) S.plans.pop(); save();
   renderPlan(rec); paintPlanList(); planning = false; $('#planGo').disabled = false;
@@ -261,7 +289,7 @@ function renderPlan(rec) {
   $('#planResult').innerHTML = `
   <div class="card pad rv in" style="margin-top:20px">
     <div class="spread noprint"><div><span class="klabel">FLIGHT PLAN · 12 WEEKS</span><h2 class="sec">${esc(rec.profile.goal).slice(0, 40)}</h2></div>
-      <div class="row"><span class="tag ${rec.meta.engine === 'rule' ? 'a' : 't'}">${rec.meta.engine === 'rule' ? '本地规则引擎' : '大模型直连 · ' + (rec.meta.model || 'AI')}</span>
+      <div class="row"><span class="tag ${rec.meta.engine === 'rule' ? 'a' : 't'}">${rec.meta.engine === 'rule' ? '本地规则引擎' : '大模型生成 · ' + (rec.meta.model || 'AI')}</span>
       <button class="btn ghost sm" id="planPrint">打印 / 保存 PDF</button><button class="btn sm" id="planToTasks">去打卡</button></div></div>
     ${p.analysis ? `<div class="bubble" style="margin:16px 0;white-space:pre-wrap">${esc(p.analysis)}</div>` : ''}
     <span class="klabel">PRIORITY</span><h2 class="sec" style="font-size:19px;margin-bottom:12px">优先课程与精力分配</h2>
