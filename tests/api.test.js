@@ -124,9 +124,9 @@ test('Dify 服务端未配置密钥返回本地结果时保留明确回退提示
   assert.equal(result.meta.message, 'AI 暂不可用，已用本地规则生成');
 });
 
-test('Dify 浏览器请求设置 30 秒超时并在超时后本地回退', async (t) => {
+test('Dify 浏览器请求设置 80 秒超时并在超时后本地回退', async (t) => {
   const timeoutMock = t.mock.method(AbortSignal, 'timeout', (milliseconds) => {
-    assert.equal(milliseconds, 30000);
+    assert.equal(milliseconds, 80000);
     return new AbortController().signal;
   });
   const fetchMock = t.mock.method(globalThis, 'fetch', async (url, options) => {
