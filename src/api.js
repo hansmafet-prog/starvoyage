@@ -27,7 +27,7 @@ export async function requestPlan(profile, requestedEngine = 'rule') {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ profile, engine })
     };
-    if (engine === 'dify') options.signal = AbortSignal.timeout(30000);
+    if (engine === 'dify') options.signal = AbortSignal.timeout(80000);
     const response = await fetch('/api/plan', options);
     if (!response.ok) throw new Error('规划接口请求失败');
     const result = await response.json();

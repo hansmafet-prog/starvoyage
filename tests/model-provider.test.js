@@ -182,9 +182,9 @@ test('Dify 非 2xx、失败状态、缺少输出和无效 JSON 均拒绝采用',
   assert.equal(fetchMock.mock.callCount(), 5);
 });
 
-test('Dify 服务端请求使用 30 秒超时并透传超时异常用于回退', async (t) => {
+test('Dify 服务端请求使用 75 秒超时并透传超时异常用于回退', async (t) => {
   const timeoutMock = t.mock.method(AbortSignal, 'timeout', (milliseconds) => {
-    assert.equal(milliseconds, 30000);
+    assert.equal(milliseconds, 75000);
     return new AbortController().signal;
   });
   const fetchMock = t.mock.method(globalThis, 'fetch', async (url, options) => {

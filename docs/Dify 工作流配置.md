@@ -130,7 +130,7 @@ curl http://127.0.0.1:4173/api/plan -H "Content-Type: application/json" -d "{\"p
 以下情况自动回退，前端不展示密钥或服务端原始错误：
 
 - 未配置 `DIFY_API_KEY`。
-- 网络失败或 30 秒超时。
+- 网络失败或超时（服务端 75 秒 / 浏览器 80 秒）。
 - HTTP 非 2xx。
 - `data.status` 不是 `succeeded`。
 - `outputs.plan` 缺失、JSON 损坏或不是对象。

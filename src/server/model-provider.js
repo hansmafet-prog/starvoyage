@@ -30,7 +30,7 @@ export async function runDifyWorkflow(profile, env = process.env) {
       response_mode: 'blocking',
       user: 'zhiya-web'
     }),
-    signal: AbortSignal.timeout(30000)
+    signal: AbortSignal.timeout(75000)
   });
   if (!response.ok) throw new Error('Dify 工作流请求失败');
   const data = await response.json();
