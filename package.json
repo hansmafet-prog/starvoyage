@@ -3,7 +3,7 @@
   "version": "0.4.3",
   "private": true,
   "type": "module",
-  "description": "星航 StarVoyage · 桂林电子科技大学学业生涯智能导航（华为云 MaaS 大模型直连 + 本地规则兜底）",
+  "description": "星航 StarVoyage · 桂林电子科技大学学业生涯智能导航（OpenAI 兼容大模型直连 + 本地规则兜底）",
   "scripts": {
     "dev": "node server-next.js",
     "start": "node server-next.js",

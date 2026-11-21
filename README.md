@@ -18,7 +18,7 @@
 
 ## 环境与启动
 
-服务端零第三方依赖，Node.js 22.3+ 即可运行。开发和测试使用内置 mock.module。
+服务端零第三方依赖，Node.js 18+ 即可运行（开发跑测试需 Node 22.3+，因使用内置 mock.module）。
 
 ```bash
 npm run dev          # 星航 v0.4，默认 http://127.0.0.1:4174
