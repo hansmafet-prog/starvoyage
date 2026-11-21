@@ -1,0 +1,398 @@
+/* ===== 星航 StarVoyage · 应用核心（原生 JS，零依赖） ===== */
+import { INTRO_LINES, QUICK_ASKS, DIRECTIONS, ROADMAP, CALENDAR, WEEK_TEMPLATE, MOODS } from './data.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ---------- 状态 ---------- */
+const KEY = 'xinghang_v1';
+const def = () => ({ plans: [], done: {}, xp: 0, streak: 0, lastCheck: '', reviews: [], chats: [], pomo: { date: today(), n: 0 }, theme: 'dark', introSeen: false });
+let S = load();
+function load() { try { return { ...def(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return def(); } }
+function save() { localStorage.setItem(KEY, JSON.stringify(S)); paintXp(); }
+function paintXp() { $('#xpChip').textContent = `Lv.${Math.floor(S.xp / 100) + 1} · ${S.xp} XP`; }
+
+/* ---------- 提示 / 彩带 / 星野 ---------- */
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2600); }
+
+const cCanvas = $('#confetti'); const cCtx = cCanvas.getContext('2d'); let cParts = []; let cRun = false;
+function confetti(n = 130) {
+  cCanvas.width = innerWidth; cCanvas.height = innerHeight;
+  const colors = ['#2dd4bf', '#8b5cf6', '#fbbf24', '#fb7185', '#38bdf8', '#ffffff'];
+  for (let i = 0; i < n; i++) cParts.push({ x: innerWidth / 2 + (Math.random() - .5) * 240, y: innerHeight * .38, vx: (Math.random() - .5) * 11, vy: -Math.random() * 11 - 3, g: .32, s: Math.random() * 7 + 4, r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3, c: colors[i % colors.length], l: 1 });
+  if (!cRun) { cRun = true; requestAnimationFrame(cTick); }
+}
+function cTick() {
+  cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+  cParts = cParts.filter((p) => p.l > 0);
+  for (const p of cParts) { p.x += p.vx; p.y += p.vy; p.vy += p.g; p.r += p.vr; p.l -= .011; cCtx.save(); cCtx.globalAlpha = Math.max(p.l, 0); cCtx.translate(p.x, p.y); cCtx.rotate(p.r); cCtx.fillStyle = p.c; cCtx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * .62); cCtx.restore(); }
+  if (cParts.length) requestAnimationFrame(cTick); else { cRun = false; cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height); }
+}
+
+const sCanvas = $('#stars'); const sCtx = sCanvas.getContext('2d'); let stars = []; let mx = 0, my = 0;
+function starInit() { sCanvas.width = innerWidth; sCanvas.height = innerHeight; stars = Array.from({ length: 150 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: Math.random() * 1.5 + .3, p: Math.random() * Math.PI * 2, v: Math.random() * .12 + .03 })); }
+function starTick(t) {
+  sCtx.clearRect(0, 0, sCanvas.width, sCanvas.height);
+  const light = document.documentElement.dataset.theme === 'light';
+  for (const s of stars) {
+    s.y -= s.v; if (s.y < -4) s.y = innerHeight + 4;
+    const a = (Math.sin(t / 900 + s.p) + 1) / 2 * .7 + .15;
+    sCtx.globalAlpha = light ? a * .35 : a;
+    sCtx.fillStyle = light ? '#5b6ba8' : '#dfe9ff';
+    sCtx.beginPath(); sCtx.arc(s.x + mx * s.r * 6, s.y + my * s.r * 6, s.r, 0, 7); sCtx.fill();
+  }
+  sCtx.globalAlpha = 1; requestAnimationFrame(starTick);
+}
+addEventListener('resize', () => { starInit(); cCanvas.width = innerWidth; cCanvas.height = innerHeight; });
+addEventListener('mousemove', (e) => { mx = (e.clientX / innerWidth - .5); my = (e.clientY / innerHeight - .5); });
+starInit(); requestAnimationFrame(starTick);
+
+/* ---------- 滚动显现 ---------- */
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .1 });
+const watch = () => $$('.rv:not(.in)').forEach((n) => io.observe(n));
+
+/* ---------- 进场动画 ---------- */
+let introTimers = [];
+function playIntro() {
+  const box = $('#intro'); box.classList.remove('bye');
+  const dots = $$('#introDots i'); let step = 0;
+  const clearAll = () => { introTimers.forEach(clearTimeout); introTimers = []; };
+  const later = (fn, ms) => introTimers.push(setTimeout(fn, ms));
+  function show(i) {
+    step = i; const L = INTRO_LINES[i];
+    dots.forEach((d, k) => d.classList.toggle('on', k === i));
+    const h = $('#introHello'); h.textContent = ''; $('#introSub').textContent = ''; $('#introChips').innerHTML = '';
+    $('#introEnter').classList.remove('on');
+    let k = 0;
+    const type = () => { if (k <= L.hello.length) { h.textContent = L.hello.slice(0, k++); later(type, 52); } else later(() => { $('#introSub').textContent = L.sub; L.chips.forEach((c, j) => { const s = document.createElement('span'); s.textContent = c; $('#introChips').appendChild(s); later(() => s.classList.add('on'), 200 + j * 160); }); later(() => { if (i < INTRO_LINES.length - 1) show(i + 1); else $('#introEnter').classList.add('on'); }, L.chips.length ? 1600 : 1900); }, 350); };
+    type();
+  }
+  clearAll(); show(0);
+  const end = () => { clearAll(); box.classList.add('bye'); S.introSeen = true; save(); };
+  $('#introEnter').onclick = end; $('#introSkip').onclick = end;
+}
+if (!S.introSeen) playIntro(); else $('#intro').classList.add('bye');
+$('#replayIntro').onclick = () => { scrollTo({ top: 0 }); playIntro(); };
+
+/* ---------- 路由 / 主题 ---------- */
+function go(v) {
+  $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  $$('.view').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
+  scrollTo({ top: 0, behavior: 'smooth' }); watch();
+  if (v === 'home') paintHome();
+  if (v === 'tasks') paintTasks();
+  if (v === 'review') paintReview();
+  if (v === 'plan') paintPlanList();
+  if (v === 'chat') setTimeout(() => $('#chatInput').focus(), 300);
+}
+$$('#nav button').forEach((b) => b.onclick = () => go(b.dataset.v));
+$$('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
+function setTheme(t) { document.documentElement.dataset.theme = t; S.theme = t; save(); }
+setTheme(S.theme || 'dark');
+$('#themeBtn').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+/* ---------- 引擎状态 ---------- */
+let ENGINE = { maas: false };
+fetch('api/health').then((r) => r.json()).then((h) => { ENGINE = h; paintEngine(); }).catch(() => paintEngine());
+function paintEngine() {
+  const txt = ENGINE.maas ? '华为云 MaaS · DeepSeek 直连' : '本地规则引擎 · 离线兜底';
+  $('#engineTag').textContent = txt; $('#chatEngineTag').textContent = txt; $('#planEngineTag').textContent = txt;
+}
+
+/* ---------- 首页 ---------- */
+const ICONS = {
+  chat: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/><path d="M9 11h6M9 14h4"/></svg>',
+  plan: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 6.2L21 9l-5 4.4L17.5 21 12 17.3 6.5 21 8 13.4 3 9l6.6-.8z"/></svg>',
+  road: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8 19h7a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h7"/></svg>',
+  check: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" x2="18" y2="18" rx="4"/><path d="M8 13l3 3 5-6"/></svg>',
+  review: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></svg>',
+  explore: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
+  focus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>',
+  shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>'
+};
+const FEATS = [
+  ['chat', 'AI 生涯顾问', '流式对话，保研/就业/考公/竞赛/学习方法随问随答。', 'linear-gradient(135deg,#2dd4bf,#38bdf8)', 'chat'],
+  ['plan', '智能学习规划', '大模型排出 12 周航线：优先级、阶段任务、周模板、风险提醒。', 'linear-gradient(135deg,#8b5cf6,#fb7185)', 'plan'],
+  ['road', '四年路线图', '五条毕业航线的学期里程碑 + 全年赛事证书窗口日历。', 'linear-gradient(135deg,#38bdf8,#8b5cf6)', 'road'],
+  ['check', '任务打卡 XP', '勾任务攒 XP、连击升级，彩带庆祝每一次完成。', 'linear-gradient(135deg,#fbbf24,#fb7185)', 'tasks'],
+  ['review', '每周复盘', '记录状态与得失，AI 流式点评并给出下周调整。', 'linear-gradient(135deg,#2dd4bf,#fbbf24)', 'review'],
+  ['explore', '方向探索', '就业/读研/考公/出国/创业投入产出对比，一键深聊。', 'linear-gradient(135deg,#fb7185,#8b5cf6)', 'explore'],
+  ['focus', '专注番茄钟', '25/50 分钟深潜计时，呼吸陪伴，完成轮次加 XP。', 'linear-gradient(135deg,#38bdf8,#2dd4bf)', 'focus'],
+  ['shield', '离线兜底 & 导出', '断网自动本地规则引擎；数据一键导出/导入/打印。', 'linear-gradient(135deg,#64748b,#38bdf8)', 'home']
+];
+function paintHome() {
+  const doneN = Object.values(S.done).reduce((a, b) => a + b.length, 0);
+  $('#homeStats').innerHTML = [
+    [S.plans.length, '份航线规划'], [doneN, '个任务完成'], [S.streak, '天连击'], [S.xp, 'XP 能量']
+  ].map(([b, s]) => `<div class="card stat"><b>${b}</b><span>${s}</span></div>`).join('');
+  $('#featGrid').innerHTML = FEATS.map(([ic, t, p, g, v]) => `<div class="card feat" data-go="${v}" style="--fg:radial-gradient(circle,${g.split(',')[1]}44,transparent 70%);cursor:pointer"><div class="ic" style="background:${g}">${ICONS[ic]}</div><h3>${t}</h3><p>${p}</p></div>`).join('');
+  $$('#featGrid [data-go]').forEach((n) => n.onclick = () => go(n.dataset.go));
+  $('#stepGrid').innerHTML = [
+    ['告诉星航你的课程与目标', '粘贴课表或手填课程、目标方向、每周可用时间。'],
+    ['生成航线，每天打卡', '12 周阶段任务逐条勾选，XP 与连击实时累积。'],
+    ['每周复盘，AI 校准', '复盘本周得失，桂小星给出下一周的航线修正。']
+  ].map(([b, p]) => `<div class="card step"><div class="n"></div><div><b>${b}</b><p>${p}</p></div></div>`).join('');
+  watch();
+}
+
+/* ---------- 流式客户端 ---------- */
+async function stream(messages, onDelta, signal) {
+  const res = await fetch('api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages }), signal });
+  if (!res.ok || !res.body) throw new Error('stream bad');
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split('\n'); buf = lines.pop();
+    for (const ln of lines) {
+      if (!ln.startsWith('data:')) continue;
+      const payload = ln.slice(5).trim(); if (payload === '[DONE]') return;
+      try { const j = JSON.parse(payload); const d = j.choices?.[0]?.delta?.content; if (d) onDelta(d); } catch { /* ignore */ }
+    }
+  }
+}
+function mdLite(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^### (.+)$/gm, '<b>$1</b>').replace(/^- (.+)$/gm, '• $1');
+}
+/* 本地顾问兜底（离线演示） */
+function localAdvisor(q) {
+  const t = q;
+  const pick = (k) => k.some((w) => t.includes(w));
+  let body = '';
+  if (pick(['保研', '读研', '考研'])) body = '**读研航线建议**\n- 大一：绩点是硬通货，高数/英语冲90+，四级一次过。\n- 大二：进实验室 + 大创/数学建模，攒科研经历。\n- 大三：夏令营材料（排名、英语、科研）提前一学期准备；考研线则大三下启动数学一轮。\n- 提醒：保研看前六学期排名，现在每一门课都算数。';
+  else if (pick(['就业', '秋招', '实习', '工作'])) body = '**就业航线建议**\n- 大一：C语言/数据结构打牢，做第一个完整小项目。\n- 大二：选定技术栈，蓝桥杯/电赛首战，GitHub 保持提交。\n- 大三：日常实习→暑期实习（转正通道），简历迭代3版。\n- 大四上：9-11月秋招海投，先保底再冲高。';
+  else if (pick(['四级', '六级', '英语'])) body = '**英语过级安排**\n- 词汇：每天40分钟高频词，循环3轮。\n- 真题：每周2套听力+阅读精析，错题归因。\n- 写作翻译：考前6周每周1篇+批改。\n- 节奏：考前3次全真模考卡时间。';
+  else if (pick(['指针', 'C语言', 'c语言'])) body = '**指针 breakthrough**\n- 先画内存图：变量=盒子，指针=写着地址的纸条。\n- 三步练：①改值 ②遍历数组 ③函数传址交换。\n- 每天3道小题（改错/读程序写结果），一周见效。\n- 配合调试器单步看地址变化，比背书快十倍。';
+  else if (pick(['考公', '考编', '选调'])) body = '**考公航线建议**\n- 大一：党员进程+学生干部经历启动，四级过线。\n- 大二：行测模块系统学，申论每周一篇。\n- 大三：刷题5000+，每周全真模考；核对广西岗位专业目录。\n- 大四：10月国考报名、次年3月区考，面试提前练。';
+  else if (pick(['转专业', '自动化', '机器人'])) body = '**转方向准备**\n- 先查学校转专业政策与绩点门槛（大一末通常有一次窗口）。\n- 补课顺序：C语言→电路/数电→单片机/ROS入门。\n- 用竞赛证明兴趣：电赛、智能车、华为ICT大赛。\n- 找目标学院老师聊一次，比论坛信息准。';
+  else if (pick(['竞赛', '蓝桥', '挑战杯', '互联网'])) body = '**竞赛选择建议**\n- 算法线：蓝桥杯（4月省赛）→ ACM 校队。\n- 科创线：大创→挑战杯（5月）→互联网+（6月报名）。\n- 硬件线：全国大学生电赛（7-8月）→ 华为ICT大赛（9-10月）。\n- 原则：一年主攻1-2项，作品可复用进简历与毕设。';
+  else body = '**桂小星的通用建议**\n- 把目标拆成「本学期可验证」的小里程碑。\n- 每周固定3块整块时间给最重要的事。\n- 用打卡与复盘形成反馈闭环，别靠意志力硬撑。\n- 告诉我更具体的方向（保研/就业/考公/竞赛/某门课），我给你排详细航线。';
+  return body + '\n\n（当前为本地规则引擎离线回答；配置华为云 MaaS 后将由 DeepSeek 大模型实时作答。）';
+}
+async function typewrite(text, onDelta) { for (const ch of text) { onDelta(ch); await new Promise((r) => setTimeout(r, 12)); } }
+
+/* ---------- 聊天视图 ---------- */
+function bubble(role, html) {
+  const d = document.createElement('div'); d.className = 'msg ' + (role === 'me' ? 'me' : 'ai');
+  d.innerHTML = role === 'me' ? `<div class="bub">${html}</div>` : `<div class="av"></div><div class="bub">${html}</div>`;
+  $('#chatLog').appendChild(d); $('#chatLog').scrollTop = 1e9; return d;
+}
+function paintChips() { $('#qChips').innerHTML = QUICK_ASKS.map((q) => `<button>${esc(q)}</button>`).join(''); $$('#qChips button').forEach((b) => b.onclick = () => { $('#chatInput').value = b.textContent; sendChat(); }); }
+paintChips();
+if (!S.chats.length) bubble('ai', mdLite('嗨，我是桂小星，你的学业生涯导航精灵。\n保研、就业、考公、出国、竞赛、学习方法——随便问，我边想边说。'));
+else S.chats.slice(-20).forEach((m) => bubble(m.role, mdLite(m.content)));
+let chatting = false;
+async function sendChat() {
+  const input = $('#chatInput'); const q = input.value.trim(); if (!q || chatting) return;
+  input.value = ''; chatting = true; $('#chatSend').disabled = true;
+  bubble('me', esc(q)); S.chats.push({ role: 'user', content: q });
+  const ai = bubble('ai', '<span class="typing"><i></i><i></i><i></i></span>');
+  const bub = $('.bub', ai); let acc = '';
+  const push = (d) => { acc += d; bub.innerHTML = mdLite(acc); $('#chatLog').scrollTop = 1e9; };
+  const msgs = [...S.chats.slice(-12).map((m) => ({ role: m.role === 'me' ? 'user' : m.role, content: m.content }))];
+  msgs[msgs.length - 1] = { role: 'user', content: q };
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 90000);
+    await stream(msgs, push, ctl.signal); clearTimeout(to);
+    if (!acc) throw new Error('empty');
+  } catch {
+    acc = ''; bub.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+    await typewrite(localAdvisor(q), push);
+  }
+  S.chats.push({ role: 'assistant', content: acc }); if (S.chats.length > 80) S.chats = S.chats.slice(-80); save();
+  chatting = false; $('#chatSend').disabled = false;
+}
+$('#chatSend').onclick = sendChat;
+$('#chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+function askAdvisor(q) { go('chat'); $('#chatInput').value = q; sendChat(); }
+
+/* ---------- 规划 ---------- */
+function normalizePlan(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const analysis = Array.isArray(p.analysis) ? p.analysis.map((a) => (typeof a === 'string' ? a : `${a.title || ''}：${a.content || ''}`)).join('\n') : String(p.analysis || '');
+  const priorities = (Array.isArray(p.priorities) ? p.priorities : []).map((x) => typeof x === 'string' ? { name: x, reason: '', action: '', weeklyHours: 0 } : { name: String(x.name || '重点'), reason: String(x.reason || ''), action: String(x.action || ''), weeklyHours: Number(x.weeklyHours) || 0 });
+  const phases = (Array.isArray(p.phases) ? p.phases : []).slice(0, 4).map((x, i) => ({ weeks: String(x.weeks || `第${i * 4 + 1}-${i * 4 + 4}周`), focus: String(x.focus || '阶段推进'), tasks: (Array.isArray(x.tasks) ? x.tasks : []).map(String).slice(0, 6) }));
+  let wt = p.weekly_template;
+  if (typeof wt === 'string') wt = { ...WEEK_TEMPLATE, monday: wt };
+  if (!wt || typeof wt !== 'object') wt = WEEK_TEMPLATE;
+  const risks = (Array.isArray(p.risks) ? p.risks : []).map(String);
+  return { analysis, priorities, phases, weekly_template: wt, risks };
+}
+const SAMPLE = { courses: '高等数学、C语言程序设计、大学英语、工程热力学', goal: '期末高数90+、通过英语四级、C语言指针彻底搞懂', grade: '大一', hours: 15, weak: '指针理解困难；周三下午有实验课；英语阅读偏弱' };
+$('#planSample').onclick = () => { $('#fCourses').value = SAMPLE.courses; $('#fGoal').value = SAMPLE.goal; $('#fGrade').value = SAMPLE.grade; $('#fHours').value = SAMPLE.hours; $('#fWeak').value = SAMPLE.weak; toast('示例已填入，直接生成'); };
+let planning = false;
+$('#planGo').onclick = async () => {
+  const courses = $('#fCourses').value.trim(), goal = $('#fGoal').value.trim();
+  if (!courses || !goal) { toast('课程和目标方向必填哦'); return; }
+  if (planning) return; planning = true; $('#planGo').disabled = true;
+  const profile = { courses, goal, grade: $('#fGrade').value, weeklyHours: Number($('#fHours').value) || 12, performance: $('#fWeak').value.trim() };
+  const box = $('#planResult');
+  box.innerHTML = `<div class="card pad rv in" style="margin-top:20px"><span class="klabel">GENERATING</span><h2 class="sec" style="font-size:20px">桂小星正在排航线…</h2><div class="prog">${['解析课程', '匹配目标', '编排12周', '生成任务'].map((s, i) => `<div class="st" data-i="${i}">${s}</div>`).join('')}</div><p class="muted" style="font-size:13px">大模型直连通常 5-20 秒；超时或断网自动切换本地规则引擎。</p></div>`;
+  const sts = $$('.prog .st', box); let si = 0;
+  const stage = setInterval(() => { if (si < sts.length) { sts[si].classList.add('on'); if (si > 0) sts[si - 1].classList.add('done'); si++; } }, 2600);
+  let result;
+  try {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 70000);
+    const res = await fetch('api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile }), signal: ctl.signal });
+    clearTimeout(to); result = await res.json();
+    if (!result?.plan) throw new Error('bad');
+  } catch { result = null; }
+  clearInterval(stage); sts.forEach((s) => s.classList.add('done', 'on'));
+  if (!result) { toast('AI 暂不可用，已用本地规则生成'); result = await fetch('api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile, engine: 'rule' }) }).then((r) => r.json()).catch(() => null); }
+  if (!result) { box.innerHTML = ''; planning = false; $('#planGo').disabled = false; toast('生成失败，请重试'); return; }
+  const plan = normalizePlan(result.plan);
+  const rec = { id: uid(), profile, plan, meta: result.meta || { engine: 'rule' }, created: today() };
+  S.plans.unshift(rec); if (S.plans.length > 12) S.plans.pop(); save();
+  renderPlan(rec); paintPlanList(); planning = false; $('#planGo').disabled = false;
+  confetti(90); toast('航线已生成并保存');
+};
+function ringSvg(pct, size = 52, stroke = 6, color = 'url(#rg1)') {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return `<svg class="hrs" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><defs><linearGradient id="rg1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="var(--line)" stroke-width="${stroke}" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${color}" stroke-width="${stroke}" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+function renderPlan(rec) {
+  const p = rec.plan; const totalH = p.priorities.reduce((a, b) => a + (b.weeklyHours || 0), 0) || 1;
+  const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const dn = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  $('#planResult').innerHTML = `
+  <div class="card pad rv in" style="margin-top:20px">
+    <div class="spread noprint"><div><span class="klabel">FLIGHT PLAN · 12 WEEKS</span><h2 class="sec">${esc(rec.profile.goal).slice(0, 40)}</h2></div>
+      <div class="row"><span class="tag ${rec.meta.engine === 'rule' ? 'a' : 't'}">${rec.meta.engine === 'rule' ? '本地规则引擎' : '华为云 MaaS · DeepSeek'}</span>
+      <button class="btn ghost sm" id="planPrint">打印 / 保存 PDF</button><button class="btn sm" id="planToTasks">去打卡</button></div></div>
+    ${p.analysis ? `<div class="bubble" style="margin:16px 0;white-space:pre-wrap">${esc(p.analysis)}</div>` : ''}
+    <span class="klabel">PRIORITY</span><h2 class="sec" style="font-size:19px;margin-bottom:12px">优先课程与精力分配</h2>
+    <div class="grid g3">${p.priorities.map((x) => `<div class="card pcard">${ringSvg(Math.min((x.weeklyHours || 0) / totalH, 1))}<h4>${esc(x.name)}</h4><p>${esc(x.reason)}</p><div class="act">${esc(x.action)}${x.weeklyHours ? ` · 每周${x.weeklyHours}h` : ''}</div></div>`).join('')}</div>
+    <span class="klabel">TIMELINE</span><h2 class="sec" style="font-size:19px;margin:18px 0 4px">阶段航线</h2>
+    <div class="tl">${p.phases.map((ph) => `<div class="ph"><div class="wk">${esc(ph.weeks)}</div><h4>${esc(ph.focus)}</h4>${ph.tasks.map((t) => `<div class="task">${esc(t)}</div>`).join('')}</div>`).join('')}</div>
+    <span class="klabel">WEEKLY TEMPLATE</span><h2 class="sec" style="font-size:19px;margin:14px 0 12px">一周节奏模板</h2>
+    <div class="weekgrid">${days.map((d, i) => `<div class="d"><b>${dn[i]}</b>${esc(p.weekly_template[d] || WEEK_TEMPLATE[d])}</div>`).join('')}</div>
+    ${p.risks.length ? `<span class="klabel">RISKS</span><h2 class="sec" style="font-size:19px;margin:16px 0 10px">风险提醒</h2>${p.risks.map((r) => `<div class="risk">${esc(r)}</div>`).join('')}` : ''}
+  </div>`;
+  $('#planPrint').onclick = () => window.print();
+  $('#planToTasks').onclick = () => { $('#taskPlanSel').value = rec.id; go('tasks'); };
+  watch();
+}
+function paintPlanList() {
+  $('#planList').innerHTML = S.plans.length ? S.plans.map((r) => `<div class="taskline"><div class="tt"><b style="font-size:13.5px">${esc(r.profile.goal).slice(0, 26)}</b><div class="dim" style="font-size:11.5px">${r.created} · ${r.meta.engine === 'rule' ? '规则' : 'DeepSeek'} · ${r.plan.phases.reduce((a, p) => a + p.tasks.length, 0)}任务</div></div><button class="btn ghost sm" data-load="${r.id}">打开</button><button class="iconbtn" data-del="${r.id}" title="删除">×</button></div>`).join('') : '<p class="muted" style="font-size:13.5px">还没有规划，左侧生成第一条航线。</p>';
+  $$('#planList [data-load]').forEach((b) => b.onclick = () => { const r = S.plans.find((x) => x.id === b.dataset.load); if (r) renderPlan(r); });
+  $$('#planList [data-del]').forEach((b) => b.onclick = () => { S.plans = S.plans.filter((x) => x.id !== b.dataset.del); delete S.done[b.dataset.del]; save(); paintPlanList(); toast('已删除'); });
+  const sel = $('#taskPlanSel'); const cur = sel.value;
+  sel.innerHTML = S.plans.map((r) => `<option value="${r.id}">${esc(r.profile.goal).slice(0, 20)}</option>`).join('') || '<option value="">暂无规划</option>';
+  if (cur && S.plans.some((r) => r.id === cur)) sel.value = cur;
+}
+$('#taskPlanSel').onchange = paintTasks;
+
+/* ---------- 打卡 ---------- */
+function addXp(n) { S.xp = Math.max(0, S.xp + n); save(); }
+function touchStreak() {
+  const t = today(); if (S.lastCheck === t) return;
+  const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  S.streak = S.lastCheck === y ? S.streak + 1 : 1; S.lastCheck = t; save();
+}
+function paintTasks() {
+  const rec = S.plans.find((r) => r.id === $('#taskPlanSel').value) || S.plans[0];
+  const lvl = Math.floor(S.xp / 100) + 1, pct = (S.xp % 100) / 100;
+  $('#energyCard').innerHTML = `
+    <div class="ring"><svg width="132" height="132"><circle cx="66" cy="66" r="56" stroke="var(--line)" stroke-width="9" fill="none"/><circle cx="66" cy="66" r="56" stroke="url(#eg)" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${2 * Math.PI * 56}" stroke-dashoffset="${2 * Math.PI * 56 * (1 - pct)}" transform="rotate(-90 66 66)"/><defs><linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fbbf24"/><stop offset="1" stop-color="#fb7185"/></linearGradient></defs></svg><div class="val"><div><b>Lv.${lvl}</b><span>${S.xp % 100}/100 XP</span></div></div></div>
+    <div><h2 class="sec" style="font-size:20px">连击 ${S.streak} 天 · 总能量 ${S.xp} XP</h2><p class="muted" style="font-size:13.5px">每完成一个任务 +10 XP，每 100 XP 升一级；取消勾选会扣回，防刷分。今天打卡即续连击。</p></div>
+    <div class="bubble" style="max-width:260px">${S.streak >= 3 ? '连击状态火热，桂小星为你骄傲！' : '完成第一个任务，点燃今天的连击。'}</div>`;
+  if (!rec) { $('#taskList').innerHTML = '<div class="card pad muted">先去「智能规划」生成一条航线，任务会自动出现在这里。</div>'; return; }
+  const done = new Set(S.done[rec.id] || []);
+  $('#taskList').innerHTML = rec.plan.phases.map((ph, pi) => `<div class="card pad rv in" style="margin-bottom:14px"><span class="klabel">${esc(ph.weeks)}</span><h2 class="sec" style="font-size:17px;margin-bottom:12px">${esc(ph.focus)}</h2>${ph.tasks.map((t, ti) => { const id = `${pi}:${ti}`; return `<div class="taskline ${done.has(id) ? 'done' : ''}" data-t="${id}"><button class="ck">✓</button><span class="tt">${esc(t)}</span><span class="xp">+10 XP</span></div>`; }).join('')}</div>`).join('');
+  $$('#taskList .taskline').forEach((line) => line.onclick = () => {
+    const id = line.dataset.t; const set = new Set(S.done[rec.id] || []);
+    if (set.has(id)) { set.delete(id); addXp(-10); line.classList.remove('done'); }
+    else { set.add(id); addXp(10); touchStreak(); line.classList.add('done'); confetti(70); if (S.xp % 100 === 0) { confetti(180); toast(`升级！Lv.${Math.floor(S.xp / 100) + 1}`); } else toast('+10 XP'); }
+    S.done[rec.id] = [...set]; save(); paintTasks();
+  });
+}
+
+/* ---------- 复盘 ---------- */
+let moodSel = MOODS[1];
+function paintReview() {
+  $('#moodRow').innerHTML = MOODS.map((m) => `<button class="${m === moodSel ? 'on' : ''}">${m}</button>`).join('');
+  $$('#moodRow button').forEach((b) => b.onclick = () => { moodSel = b.textContent; paintReview(); });
+  $('#reviewHist').innerHTML = S.reviews.length ? `<span class="klabel">HISTORY</span><h2 class="sec" style="font-size:19px;margin:6px 0 12px">复盘记录</h2>` + S.reviews.slice().reverse().map((r) => `<div class="card pad rv in" style="margin-bottom:12px"><div class="spread"><b style="font-size:14px">${r.date} · ${esc(r.mood)}</b></div><p class="muted" style="font-size:13.5px;white-space:pre-wrap;margin-top:6px">${esc(r.text)}</p>${r.ai ? `<div class="bubble" style="margin-top:10px;white-space:pre-wrap">${esc(r.ai).slice(0, 400)}</div>` : ''}</div>`).join('') : '';
+  watch();
+}
+$('#reviewSave').onclick = () => {
+  const text = $('#reviewText').value.trim(); if (!text) { toast('写一点本周的得失吧'); return; }
+  S.reviews.push({ date: today(), mood: moodSel, text, ai: '' }); if (S.reviews.length > 30) S.reviews.shift(); save();
+  $('#reviewText').value = ''; paintReview(); toast('复盘已保存'); confetti(50);
+};
+$('#reviewAi').onclick = async () => {
+  const last = S.reviews[S.reviews.length - 1]; const text = $('#reviewText').value.trim() || last?.text;
+  if (!text) { toast('先保存或填写复盘内容'); return; }
+  const box = $('#reviewAiBox'); box.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>'; let acc = '';
+  const push = (d) => { acc += d; box.innerHTML = mdLite(acc); };
+  const msgs = [{ role: 'user', content: `我是桂电学生，本周复盘如下（状态：${moodSel}）：${text}\n请用不超过200字给出下周的3条具体调整建议，语气温和鼓励。` }];
+  try { const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000); await stream(msgs, push, ctl.signal); clearTimeout(to); if (!acc) throw 0; }
+  catch { acc = ''; await typewrite('**下周调整建议**\n- 把最弱的一门课放在每天精力最好的第一块时间。\n- 任务量砍到「能完成」为止，先保连击再保强度。\n- 周日留30分钟复盘，只问三个问题：完成了什么、卡在哪、下周改哪一件。', push); }
+  if (last && !$('#reviewText').value.trim()) { last.ai = acc; save(); paintReview(); }
+};
+
+/* ---------- 路线图 / 探索 ---------- */
+let roadDir = 'grad';
+function paintRoad() {
+  $('#roadTabs').innerHTML = DIRECTIONS.map((d) => `<button data-d="${d.id}" class="${d.id === roadDir ? 'on' : ''}">${d.name}</button>`).join('');
+  $$('#roadTabs button').forEach((b) => b.onclick = () => { roadDir = b.dataset.d; paintRoad(); });
+  $('#roadBody').innerHTML = ROADMAP[roadDir].map(([sn, th, items]) => `<div class="sem"><div class="sn">${sn}<small>${th}</small></div><ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
+  $('#calGrid').innerHTML = CALENDAR.map((c) => `<div class="ev"><span class="mo">${c.mo}</span><b>${esc(c.name)}</b><p>${esc(c.desc)}</p></div>`).join('');
+  watch();
+}
+$('#roadAi').onclick = () => askAdvisor(`我想走「${DIRECTIONS.find((d) => d.id === roadDir).name}」航线，请结合桂电大一学生的实际，把四年路线细化到我本学期该做的5件事。`);
+paintRoad();
+function paintExplore() {
+  $('#dirGrid').innerHTML = DIRECTIONS.map((d) => `<div class="card dir rv"><h3><span style="color:${d.color}">${ICONS.explore}</span>${d.name}</h3><div class="bars">${Object.entries(d.bars).map(([k, v]) => `<div class="bar"><span>${k}</span><div class="tr"><i style="--w:${v}%"></i></div><span>${v}</span></div>`).join('')}</div><ul>${d.pros.map((p) => `<li>${esc(p)}</li>`).join('')}${d.cons.map((c) => `<li class="con">${esc(c)}</li>`).join('')}</ul><p class="dim" style="font-size:12.5px;margin-bottom:12px">适合：${esc(d.fit)}</p><button class="btn ghost sm" data-ask="${d.id}">和顾问深聊</button></div>`).join('');
+  $$('#dirGrid [data-ask]').forEach((b) => b.onclick = () => askAdvisor(DIRECTIONS.find((d) => d.id === b.dataset.ask).ask));
+  watch();
+}
+paintExplore();
+
+/* ---------- 番茄钟 ---------- */
+let pomoMin = 25, pomoEnd = 0, pomoLeft = 25 * 60, pomoRun = false, pomoIv = null;
+const CIRC = 615.75;
+function pomoPaint() {
+  const m = Math.floor(pomoLeft / 60), s = pomoLeft % 60;
+  $('#pomoTime').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  $('#pomoRing').style.strokeDashoffset = CIRC * (1 - pomoLeft / (pomoMin * 60));
+  $('#pomoState').textContent = pomoRun ? (pomoMin === 5 ? '上浮休息中' : '深潜专注中') : '准备深潜';
+  if (S.pomo.date !== today()) S.pomo = { date: today(), n: 0 };
+  $('#pomoCount').textContent = `今日深潜 ${S.pomo.n} 轮`;
+}
+$$('.pomo .mode button').forEach((b) => b.onclick = () => { if (pomoRun) return; $$('.pomo .mode button').forEach((x) => x.classList.toggle('on', x === b)); pomoMin = Number(b.dataset.m); pomoLeft = pomoMin * 60; pomoPaint(); });
+$('#pomoStart').onclick = () => {
+  if (pomoRun) { pomoRun = false; clearInterval(pomoIv); $('#pomoStart').textContent = '继续'; pomoPaint(); return; }
+  pomoRun = true; $('#pomoStart').textContent = '暂停'; pomoEnd = Date.now() + pomoLeft * 1000;
+  pomoIv = setInterval(() => {
+    pomoLeft = Math.max(0, Math.round((pomoEnd - Date.now()) / 1000)); pomoPaint();
+    if (pomoLeft === 0) { clearInterval(pomoIv); pomoRun = false; $('#pomoStart').textContent = '开始';
+      if (pomoMin !== 5) { S.pomo.n++; addXp(5); confetti(120); toast('深潜完成 +5 XP'); } else toast('休息结束，继续出发');
+      pomoLeft = pomoMin * 60; pomoPaint(); }
+  }, 300);
+  pomoPaint();
+};
+$('#pomoReset').onclick = () => { clearInterval(pomoIv); pomoRun = false; pomoLeft = pomoMin * 60; $('#pomoStart').textContent = '开始'; pomoPaint(); };
+pomoPaint();
+
+/* ---------- 设置 / 数据 ---------- */
+function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.add('on'); }
+$('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.remove('on'); };
+$('#setBtn').onclick = () => modal(`<span class="klabel">DATA & SETTINGS</span><h2 class="sec" style="font-size:20px;margin:6px 0 14px">数据与设置</h2><div class="row"><button class="btn sm" id="mExport">导出 JSON</button><button class="btn ghost sm" id="mImport">导入 JSON</button><button class="btn ghost sm" id="mClear" style="color:var(--rose)">清空本机数据</button></div><p class="muted" style="font-size:13px;margin-top:14px">所有数据仅存于本机浏览器 localStorage，不上传服务器。换电脑请用导出/导入迁移。</p>`);
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'mExport') doExport();
+  if (e.target.id === 'mImport') $('#importFile').click();
+  if (e.target.id === 'mClear') { localStorage.removeItem(KEY); S = def(); save(); location.reload(); }
+});
+function doExport() { const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `星航数据-${today()}.json`; a.click(); toast('已导出'); }
+$('#exportBtn').onclick = doExport;
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { S = { ...def(), ...JSON.parse(await f.text()) }; save(); location.reload(); } catch { toast('文件格式不对'); } };
+$('#aboutBtn').onclick = () => modal(`<span class="klabel">ABOUT</span><h2 class="sec" style="font-size:20px;margin:6px 0 12px">关于星航 StarVoyage</h2><p class="muted" style="font-size:13.5px;white-space:pre-wrap">桂林电子科技大学「你还爱我对不队」参赛作品 · 华为开发者大赛桂电站智能体创新赛。\n\n技术栈：华为云 Flexus 云服务器（广州）· 华为云 MaaS DeepSeek 大模型直连 · 原生 HTML/CSS/JS 零依赖前端 · 本地规则引擎离线兜底。\n\n吉祥物：桂小星（桂花天线 + 星轨徽章）。\n校徽版权归桂林电子科技大学所有，仅用于本校学生参赛展示。\n\nMade by 周政</p>`);
+
+/* ---------- 启动 ---------- */
+paintXp(); paintHome(); paintPlanList(); paintReview(); watch();
