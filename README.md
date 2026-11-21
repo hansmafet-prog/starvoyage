@@ -1,33 +1,22 @@
 # 知涯 · 学业规划助手
 
-华为开发者大赛桂电站智能体创新赛参赛项目。面向大学生，根据专业、课程现状、目标方向和每周可投入时间生成 12 周学习行动方案，并支持任务打卡、周复盘和多份规划本地管理。
+华为开发者大赛桂电站智能体创新赛参赛项目。v0.3 使用 Tabler 重构前端，接入 Dify 智能体工作流，并保留完整的本地规则回退、规划管理和任务打卡能力。
 
-## 功能特性
+## v0.3 功能
 
-- 首页、信息填写、规划结果完整流程，提供一键示例。
-- 支持升学、就业、竞赛、转专业、证书五类目标。
-- 输出现状分析、优先课程、三阶段任务、周时间分配和下一步建议。
-- 自动保存多份规划，可切换查看、删除，最多保留 30 份。
-- 三阶段任务勾选打卡，显示总进度和各阶段进度。
-- 本周复盘自动保存，刷新页面后恢复规划、任务和复盘。
-- 粘贴培养方案或课表文本，自动提取课程并允许手动修改。
-- 本地规则／华为云大模型双引擎，默认规则生成，模型失败自动回退。
-- 响应式中文界面，支持打印或保存 PDF。
+- Tabler 卡片、徽章、进度条和时间线组件，覆盖首页、三步表单、结果页和独立规划列表页。
+- Tabler CSS、JavaScript 和所需 SVG 图标全部位于 `vendor/`，断网也能演示，不依赖 CDN。
+- 浅色／暗色模式切换，主题选择保存在本机，移动端自适应。
+- 优先调用 Dify `/workflows/run`，30 秒超时、未配置或调用失败时自动使用本地规则。
+- Dify 返回字段缺失时，使用规则规划补齐必要结构。
+- 多份规划保存、切换、删除，表单草稿、任务勾选和本周复盘刷新恢复。
+- 培养方案／课表文本课程提取，保留手动修改。
+- 本地学习 streak 与 XP：每个唯一任务首次完成奖励 10 XP，每 100 XP 升一级。
+- 取消后重新勾选不会重复发 XP，不需要账号或后端数据库。
 
-## 隐私与存储
+## 环境与启动
 
-已生成规划、填写信息、任务勾选和复盘默认保存在当前浏览器的 `localStorage`，键名为 `zhiya.planner.v2`；尚未生成规划的表单草稿使用 `zhiya.planner.draft.v2`，输入后自动保存。数据不会自动同步到其他浏览器或设备。清除浏览器网站数据会删除这些记录，删除操作不可恢复。
-
-默认规则模式不会发送个人信息。只有主动选择“华为云大模型”时，前端才会请求本项目的 `/api/plan`，再由服务端将规划所需信息发送至配置的模型服务。API 密钥始终只保存在服务端环境变量中。
-
-## 环境要求
-
-- Node.js 22.3 或更高版本，推荐 Node.js 24；测试使用 Node.js 内置模块 Mock。
-- 现代浏览器，例如 Edge、Chrome 或 Firefox。
-
-项目没有第三方 npm 依赖，**不需要执行 `npm install`**。
-
-## 本地启动
+要求 Node.js 22.3 或更高版本，无第三方 npm 运行依赖，不需要执行 `npm install`。
 
 ```bash
 npm run dev
@@ -39,19 +28,15 @@ npm run dev
 http://127.0.0.1:4173
 ```
 
-停止服务按 `Ctrl+C`。端口被占用时可以指定其他端口：
+指定端口：
 
 ```bash
 npm run dev -- --port 3000
 ```
 
-请通过本地服务器访问，不要直接双击 `index.html`。
+## Dify 配置
 
-## 模型增强配置
-
-不配置模型也能完整使用所有核心功能。需要增强时，先复制环境变量示例：
-
-Windows PowerShell：
+复制环境变量示例：
 
 ```powershell
 Copy-Item .env.example .env
@@ -63,44 +48,52 @@ Ubuntu／macOS：
 cp .env.example .env
 ```
 
-编辑 `.env`：
+配置：
 
 ```dotenv
-PORT=4173
-HOST=127.0.0.1
-HUAWEI_CLOUD_API_URL=你的完整模型推理接口地址
-HUAWEI_CLOUD_API_KEY=你的真实密钥
-HUAWEI_CLOUD_MODEL=你的模型名称
+DIFY_API_KEY=你的真实密钥
+DIFY_BASE_URL=https://api.dify.ai/v1
 ```
 
-配置说明：
+- `DIFY_API_KEY` 为必填项，只读取服务端 `process.env`，不进入前端代码、响应或 Git 仓库。
+- `DIFY_BASE_URL` 可省略，默认 `https://api.dify.ai/v1`。
+- 服务端请求地址为 `POST {DIFY_BASE_URL}/workflows/run`，使用 blocking 模式和 30 秒超时。
+- 未配置密钥、请求失败、超时、工作流未成功或输出 JSON 无效时，页面提示“AI 暂不可用，已用本地规则生成”。
 
-| 变量 | 是否必填 | 说明 |
+工作流 inputs 全部使用字符串：
+
+| 字段 | 来源 | 必填 |
 | --- | --- | --- |
-| `PORT` | 否 | 服务端口，默认 `4173`，命令行 `--port` 优先 |
-| `HOST` | 否 | 监听地址，本地默认 `127.0.0.1`，容器部署使用 `0.0.0.0` |
-| `HUAWEI_CLOUD_API_URL` | 模型模式必填 | 完整的 OpenAI 兼容 Chat Completions 接口地址，由华为云服务控制台提供 |
-| `HUAWEI_CLOUD_API_KEY` | 模型模式必填 | 服务端 API 密钥，不要放入前端代码或 Git 仓库 |
-| `HUAWEI_CLOUD_MODEL` | 模型模式必填 | 调用的模型名称或部署标识 |
+| `courses` | 当前主要课程 | 是 |
+| `goal` | 目标方向 | 是 |
+| `grade` | 年级 | 否 |
+| `weekly_hours` | 每周可投入时间，服务端转成字符串 | 否 |
+| `weaknesses` | 当前成绩或薄弱课程 | 否 |
 
-当前适配器使用 `Authorization: Bearer ...` 和 OpenAI 兼容的消息格式，并要求模型返回 JSON。如果实际华为云接口协议不同，只需修改 `src/server/model-provider.js`，无需改动页面和本地存储结构。
+`data.status === "succeeded"` 时读取 `data.outputs.plan` 并再次解析 JSON。结构约定：
 
-以下情况会自动使用规则引擎，并在结果页显示“当前为本地规则生成”：
+```json
+{
+  "analysis": {},
+  "priorities": [],
+  "phases": [{"weeks": "第1-2周", "focus": "补基础", "tasks": []}],
+  "weekly_template": {},
+  "risks": []
+}
+```
 
-- 三项模型配置未填完整。
-- 请求超时、网络异常或服务返回非 2xx。
-- 模型响应缺少文本或 JSON 格式不符合要求。
+完整配置与排错步骤见 [Dify 工作流配置](docs/Dify%20工作流配置.md)。DSL 备份位于仓库外 `dify-dsl/知涯学业规划v2.ifpkg`，可在 Dify“导入应用”恢复，不随项目代码提交。
 
-`.env` 已被 `.gitignore` 排除。不要把真实密钥写入 `.env.example`、源码、Dockerfile、远程地址或提交记录。
+## 本地数据
 
-## 推荐演示路径
+| 内容 | localStorage 键 |
+| --- | --- |
+| 多份规划、任务与复盘 | `zhiya.planner.v2` |
+| 表单草稿 | `zhiya.planner.draft.v2` |
+| XP、streak 与已奖励任务 | `zhiya.gamification.v1` |
+| 界面主题 | `zhiya.theme` |
 
-1. 首页点击“示例快速演示”，展示完整规划。
-2. 勾选阶段任务，展示总进度和各阶段进度。
-3. 在“本周复盘”输入内容，刷新页面，确认任务与复盘仍保留。
-4. 打开右上角“我的规划”，新建另一份规划后切换查看，或删除不需要的规划。
-5. 返回填写页，展开“导入培养方案”，粘贴课表并提取课程。
-6. 选择“华为云大模型”，在未配置密钥时展示自动回退提示。
+数据仅存在于当前浏览器，清除网站数据会删除记录。选择 AI 生成时，规划所需字段会经本项目服务端发送至 Dify；本地规则回退不调用外部服务。
 
 ## 自动化检查
 
@@ -109,84 +102,67 @@ npm test
 npm run check
 ```
 
-当前共 47 个测试，其中原有 8 个规则测试保持不变；新增测试覆盖本地存储与草稿、课程提取、前端请求、模型适配、双引擎回退、环境变量和 HTTP 接口安全。
+测试覆盖原有规划规则、本地存储、课程提取、Dify 请求与回退、规划结构容错、游戏化和静态资源访问控制。
 
-## Docker 部署
-
-构建镜像：
+## Docker
 
 ```bash
-docker build -t zhiya-planner:0.2.0 .
+docker build -t zhiya-planner:0.3.0 .
+docker run -d --name zhiya-planner --restart unless-stopped -p 8080:4173 --env-file .env -e HOST=0.0.0.0 zhiya-planner:0.3.0
 ```
 
-不使用模型时启动：
-
-```bash
-docker run -d --name zhiya-planner --restart unless-stopped -p 8080:4173 zhiya-planner:0.2.0
-```
-
-需要模型配置时启动：
-
-```bash
-docker run -d --name zhiya-planner --restart unless-stopped -p 8080:4173 --env-file .env -e HOST=0.0.0.0 zhiya-planner:0.2.0
-```
-
-`-e HOST=0.0.0.0` 用于覆盖本地 `.env` 中的回环地址，否则容器外部无法访问。随后访问服务器的 `8080` 端口。
-
-从零购买服务器、安装 Docker、上传代码、启动和开放安全组的完整步骤见 [华为云部署指南](docs/华为云部署指南.md)。
+不使用 Dify 时可省略 `--env-file .env`。镜像包含全部 Tabler 本地资源，服务器部署步骤继续参考 `docs/华为云部署指南.md`，镜像标签替换为 `0.3.0`。
 
 ## 目录结构
 
 ```text
 .
-├── index.html
+├── index.html                    Tabler 页面结构
 ├── src/
-│   ├── app.js                 页面交互、规划库、打卡和复盘
-│   ├── api.js                 前端规划服务请求与本地降级
-│   ├── course-parser.js       培养方案／课表课程提取
-│   ├── planner.js             本地规则规划引擎
-│   ├── storage.js             localStorage 多规划持久化
-│   ├── sample-data.js         示例数据
-│   ├── styles.css             响应式界面与打印样式
+│   ├── app.js                    分步表单、结果、规划库、主题与打卡交互
+│   ├── api.js                    Dify 优先请求与前端本地回退
+│   ├── plan-normalizer.js        Dify JSON 结构容错
+│   ├── gamification.js           streak、XP 和等级
+│   ├── storage.js                多规划与草稿持久化
+│   ├── course-parser.js          培养方案课程提取
+│   ├── planner.js                本地规则规划引擎
+│   ├── styles.css                Tabler 项目定制样式
 │   └── server/
-│       ├── env.js             .env 读取
-│       ├── model-provider.js  华为云兼容模型接口适配
-│       └── planner-service.js 双引擎选择与自动回退
-├── tests/                     Node.js 内置测试
-├── docs/
-│   ├── 华为云部署指南.md
-│   ├── 开发过程.md
-│   └── 后续迭代Issues.md
-├── server.js                  静态服务与规划 API
+│       ├── model-provider.js     Dify 工作流与旧模型兼容适配器
+│       └── planner-service.js    引擎选择与回退
+├── vendor/tabler/                本地 CSS、JS、SVG 图标和 MIT 许可
+├── docs/Dify 工作流配置.md
 ├── Dockerfile
-├── .dockerignore
-├── .env.example               空的环境变量示例
-└── package.json
+├── .env.example
+└── tests/
 ```
+
+## 第三方许可
+
+| 资源 | 版本 | 许可 | 本地许可文件 |
+| --- | --- | --- | --- |
+| Tabler UI (`@tabler/core`) | 1.7.5 | MIT | `vendor/tabler/LICENSE` |
+| Tabler Icons (`@tabler/icons`) | 3.52.0 | MIT | `vendor/tabler/icons/LICENSE` |
+
+仅复制核心 `dist` CSS、JS 和实际使用的 21 个 SVG 图标，没有复制 Tabler 演示站插件。页面页脚保留许可声明和本地许可证链接。
 
 ## 迭代记录
 
 ### v0.1.0
 
-- 完成首页、信息填写和规则规划结果页。
-- 支持五类目标、优先课程、12 周三阶段任务和下一步建议。
-- 提供示例数据、打印功能、响应式界面和 8 个规则测试。
-- 基线标签打在初代版本合入 `main` 的提交 `437e893` 上。
-- 运行：`npm run dev`，访问 `http://127.0.0.1:4173`。
+完成首页、信息填写、规则规划、示例数据、打印和 8 个规则测试，基线提交为 `437e893`。
 
 ### v0.2.0
 
-- 新增多份规划本地保存、切换和删除。
-- 新增任务打卡进度、本周复盘及刷新恢复。
-- 新增培养方案／课表文本课程提取。
-- 新增可选华为云模型接口、无密钥和异常自动回退。
-- 新增 Docker 生产部署材料、部署指南和过程留痕文档。
-- 运行与模型配置方式见上文，测试命令保持 `npm test` 和 `npm run check`。
+新增多规划、本地保存、任务打卡、本周复盘、课程提取、可选模型接口、Docker 和过程文档，形成完整学习管理闭环。
 
-## 团队协作约定
+### v0.3.0
 
-- `main` 为稳定分支，不直接提交或推送未审核代码。
-- 新功能从最新 `main` 创建 `feat/功能名称`，修复创建 `fix/问题名称`。
-- 推送功能分支后，通过 GitCode 合并请求审核再合入 `main`。
-- 不提交 `.env`、密码、访问令牌、依赖目录、本地 IDE 配置或临时文件。
-- 详细开发过程见 [开发过程](docs/开发过程.md)。
+使用本地 Tabler 重做全部页面，增加暗色模式、Dify 智能体工作流、规划结构容错、streak 与 XP，并保持断网演示和无密钥回退能力。
+
+## 团队协作
+
+- `main` 为稳定分支，不直接推送未审核业务代码。
+- 新功能从最新 `main` 创建 `feat/` 分支，修复使用 `fix/` 分支。
+- 提交后通过 GitCode MR 审核合入。
+- 不提交 `.env`、真实 Dify 密钥、令牌、本地配置或仓库外 DSL 文件。

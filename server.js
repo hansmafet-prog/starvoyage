@@ -11,15 +11,20 @@ const publicFiles = new Set([
   '/src/api.js',
   '/src/app.js',
   '/src/course-parser.js',
+  '/src/gamification.js',
+  '/src/plan-normalizer.js',
   '/src/planner.js',
   '/src/sample-data.js',
   '/src/storage.js',
   '/src/styles.css'
 ]);
+const publicDirectories = ['/vendor/tabler/'];
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8'
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8'
 };
 
 function sendJson(response, status, data) {
@@ -71,12 +76,18 @@ export function createAppServer() {
 
     try {
       const pathname = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
-      if (!publicFiles.has(pathname)) {
+      const isPublic = !pathname.includes('..') && (publicFiles.has(pathname) || publicDirectories.some((directory) => pathname.startsWith(directory)));
+      if (!isPublic) {
         response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
         response.end('页面不存在');
         return;
       }
       const filePath = resolve(root, `.${pathname}`);
+      if (!filePath.startsWith(root)) {
+        response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        response.end('禁止访问');
+        return;
+      }
       const fileStat = await stat(filePath);
       if (!fileStat.isFile()) {
         response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -85,7 +96,7 @@ export function createAppServer() {
       }
       const content = await readFile(filePath);
       response.writeHead(200, {
-        'Content-Type': contentTypes[extname(filePath).toLowerCase()] || 'application/octet-stream',
+        'Content-Type': contentTypes[extname(filePath).toLowerCase()] || 'text/plain; charset=utf-8',
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff'
       });
