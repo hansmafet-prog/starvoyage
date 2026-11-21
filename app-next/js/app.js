@@ -99,7 +99,7 @@ $('#themeBtn').onclick = () => setTheme(document.documentElement.dataset.theme =
 let ENGINE = { maas: false };
 fetch('api/health').then((r) => r.json()).then((h) => { ENGINE = h; paintEngine(); }).catch(() => paintEngine());
 function paintEngine() {
-  const txt = ENGINE.maas ? '华为云 MaaS · DeepSeek 直连' : '本地规则引擎 · 离线兜底';
+  const txt = ENGINE.maas ? `大模型直连 · ${ENGINE.model || 'AI'}` : '本地规则引擎 · 离线兜底';
   $('#engineTag').textContent = txt; $('#chatEngineTag').textContent = txt; $('#planEngineTag').textContent = txt;
 }
 
@@ -171,7 +171,7 @@ function localAdvisor(q) {
   else if (pick(['转专业', '自动化', '机器人'])) body = '**转方向准备**\n- 先查学校转专业政策与绩点门槛（大一末通常有一次窗口）。\n- 补课顺序：C语言→电路/数电→单片机/ROS入门。\n- 用竞赛证明兴趣：电赛、智能车、华为ICT大赛。\n- 找目标学院老师聊一次，比论坛信息准。';
   else if (pick(['竞赛', '蓝桥', '挑战杯', '互联网'])) body = '**竞赛选择建议**\n- 算法线：蓝桥杯（4月省赛）→ ACM 校队。\n- 科创线：大创→挑战杯（5月）→互联网+（6月报名）。\n- 硬件线：全国大学生电赛（7-8月）→ 华为ICT大赛（9-10月）。\n- 原则：一年主攻1-2项，作品可复用进简历与毕设。';
   else body = '**桂小星的通用建议**\n- 把目标拆成「本学期可验证」的小里程碑。\n- 每周固定3块整块时间给最重要的事。\n- 用打卡与复盘形成反馈闭环，别靠意志力硬撑。\n- 告诉我更具体的方向（保研/就业/考公/竞赛/某门课），我给你排详细航线。';
-  return body + '\n\n（当前为本地规则引擎离线回答；配置华为云 MaaS 后将由 DeepSeek 大模型实时作答。）';
+  return body + '\n\n（当前为本地规则引擎离线回答；配置大模型密钥后将由 AI 实时作答。）';
 }
 async function typewrite(text, onDelta) { for (const ch of text) { onDelta(ch); await new Promise((r) => setTimeout(r, 12)); } }
 
@@ -261,7 +261,7 @@ function renderPlan(rec) {
   $('#planResult').innerHTML = `
   <div class="card pad rv in" style="margin-top:20px">
     <div class="spread noprint"><div><span class="klabel">FLIGHT PLAN · 12 WEEKS</span><h2 class="sec">${esc(rec.profile.goal).slice(0, 40)}</h2></div>
-      <div class="row"><span class="tag ${rec.meta.engine === 'rule' ? 'a' : 't'}">${rec.meta.engine === 'rule' ? '本地规则引擎' : '华为云 MaaS · DeepSeek'}</span>
+      <div class="row"><span class="tag ${rec.meta.engine === 'rule' ? 'a' : 't'}">${rec.meta.engine === 'rule' ? '本地规则引擎' : '大模型直连 · ' + (rec.meta.model || 'AI')}</span>
       <button class="btn ghost sm" id="planPrint">打印 / 保存 PDF</button><button class="btn sm" id="planToTasks">去打卡</button></div></div>
     ${p.analysis ? `<div class="bubble" style="margin:16px 0;white-space:pre-wrap">${esc(p.analysis)}</div>` : ''}
     <span class="klabel">PRIORITY</span><h2 class="sec" style="font-size:19px;margin-bottom:12px">优先课程与精力分配</h2>
@@ -277,7 +277,7 @@ function renderPlan(rec) {
   watch();
 }
 function paintPlanList() {
-  $('#planList').innerHTML = S.plans.length ? S.plans.map((r) => `<div class="taskline"><div class="tt"><b style="font-size:13.5px">${esc(r.profile.goal).slice(0, 26)}</b><div class="dim" style="font-size:11.5px">${r.created} · ${r.meta.engine === 'rule' ? '规则' : 'DeepSeek'} · ${r.plan.phases.reduce((a, p) => a + p.tasks.length, 0)}任务</div></div><button class="btn ghost sm" data-load="${r.id}">打开</button><button class="iconbtn" data-del="${r.id}" title="删除">×</button></div>`).join('') : '<p class="muted" style="font-size:13.5px">还没有规划，左侧生成第一条航线。</p>';
+  $('#planList').innerHTML = S.plans.length ? S.plans.map((r) => `<div class="taskline"><div class="tt"><b style="font-size:13.5px">${esc(r.profile.goal).slice(0, 26)}</b><div class="dim" style="font-size:11.5px">${r.created} · ${r.meta.engine === 'rule' ? '规则' : 'AI'} · ${r.plan.phases.reduce((a, p) => a + p.tasks.length, 0)}任务</div></div><button class="btn ghost sm" data-load="${r.id}">打开</button><button class="iconbtn" data-del="${r.id}" title="删除">×</button></div>`).join('') : '<p class="muted" style="font-size:13.5px">还没有规划，左侧生成第一条航线。</p>';
   $$('#planList [data-load]').forEach((b) => b.onclick = () => { const r = S.plans.find((x) => x.id === b.dataset.load); if (r) renderPlan(r); });
   $$('#planList [data-del]').forEach((b) => b.onclick = () => { S.plans = S.plans.filter((x) => x.id !== b.dataset.del); delete S.done[b.dataset.del]; save(); paintPlanList(); toast('已删除'); });
   const sel = $('#taskPlanSel'); const cur = sel.value;
@@ -392,7 +392,7 @@ function doExport() { const blob = new Blob([JSON.stringify(S, null, 2)], { type
 $('#exportBtn').onclick = doExport;
 $('#importBtn').onclick = () => $('#importFile').click();
 $('#importFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { S = { ...def(), ...JSON.parse(await f.text()) }; save(); location.reload(); } catch { toast('文件格式不对'); } };
-$('#aboutBtn').onclick = () => modal(`<span class="klabel">ABOUT</span><h2 class="sec" style="font-size:20px;margin:6px 0 12px">关于星航 StarVoyage</h2><p class="muted" style="font-size:13.5px;white-space:pre-wrap">桂林电子科技大学「你还爱我对不队」参赛作品 · 华为开发者大赛桂电站智能体创新赛。\n\n技术栈：华为云 Flexus 云服务器（广州）· 华为云 MaaS DeepSeek 大模型直连 · 原生 HTML/CSS/JS 零依赖前端 · 本地规则引擎离线兜底。\n\n吉祥物：桂小星（桂花天线 + 星轨徽章）。\n校徽版权归桂林电子科技大学所有，仅用于本校学生参赛展示。\n\nMade by 周政</p>`);
+$('#aboutBtn').onclick = () => modal(`<span class="klabel">ABOUT</span><h2 class="sec" style="font-size:20px;margin:6px 0 12px">关于星航 StarVoyage</h2><p class="muted" style="font-size:13.5px;white-space:pre-wrap">桂林电子科技大学「你还爱我对不队」参赛作品 · 华为开发者大赛桂电站智能体创新赛。\n\n技术栈：华为云 Flexus 云服务器（广州）· OpenAI 兼容大模型 API 直连（SSE 流式，模型可配置）· 原生 HTML/CSS/JS 零依赖前端 · 本地规则引擎离线兜底。\n\n吉祥物：桂小星（桂花天线 + 星轨徽章）。\n校徽版权归桂林电子科技大学所有，仅用于本校学生参赛展示。\n\nMade by 周政</p>`);
 
 /* ---------- 启动 ---------- */
 paintXp(); paintHome(); paintPlanList(); paintReview(); watch();
