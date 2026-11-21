@@ -14,7 +14,7 @@ const fakeServer = {
   }
 };
 mock.module('node:http', {
-  exports: {
+  namedExports: {
     createServer: (...args) => useRealHttpServer ? realCreateServer(...args) : fakeServer
   }
 });
