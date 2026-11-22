@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { generatePlan } from './src/planner.js';
 import { loadEnvironment } from './src/server/env.js';
 import { parseDocxSchedule } from './src/server/docx-parser.js';
-import { createUser, verifyUser, createSession, getUserBySession, deleteSession, getUserState, saveUserState } from './src/server/user-store.js';
+import { createUser, verifyUser, createSession, getUserBySession, deleteSession, getUserState, saveUserState, listUsers, setUserDisabled, setUserRole, deleteUser } from './src/server/user-store.js';
 import { getNotices } from './src/server/notices.js';
 
 loadEnvironment();
@@ -95,6 +95,16 @@ function requireUser(req, res) {
   if (!user) json(res, 401, { error: '请先登录' });
   if (user && !sameOrigin(req)) {
     json(res, 403, { error: '请求来源无效' });
+    return null;
+  }
+  return user;
+}
+
+function requireAdmin(req, res) {
+  const user = requireUser(req, res);
+  if (!user) return null;
+  if (user.role !== 'admin') {
+    json(res, 403, { error: '仅管理员可执行此操作' });
     return null;
   }
   return user;
@@ -236,6 +246,18 @@ async function handleScheduleImport(req, res, user) {
   }
 }
 
+async function handleAdminAction(req, res, admin, targetId) {
+  const body = await readBody(req);
+  try {
+    if (body.action === 'disable') return json(res, 200, setUserDisabled(admin.id, targetId, true));
+    if (body.action === 'enable') return json(res, 200, setUserDisabled(admin.id, targetId, false));
+    if (body.action === 'role') return json(res, 200, setUserRole(admin.id, targetId, body.role));
+    return json(res, 400, { error: '管理操作无效' });
+  } catch (error) {
+    return json(res, 400, { error: error.message });
+  }
+}
+
 function serveStatic(req, res, urlPath) {
   const rel = decodeURIComponent(urlPath.split('?')[0]);
   const pathname = rel === '/' || rel === '' ? '/index.html' : rel;
@@ -284,6 +306,23 @@ const server = http.createServer(async (req, res) => {
       const user = requireUser(req, res);
       if (!user) return;
       return await handleScheduleImport(req, res, user);
+    }
+    if (url.pathname === '/api/admin/users' && req.method === 'GET') {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      return json(res, 200, listUsers());
+    }
+    const adminUserMatch = url.pathname.match(/^\/api\/admin\/users\/(u-[a-f0-9]{24})$/);
+    if (adminUserMatch && req.method === 'PATCH') {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      return await handleAdminAction(req, res, admin, adminUserMatch[1]);
+    }
+    if (adminUserMatch && req.method === 'DELETE') {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      try { return json(res, 200, deleteUser(admin.id, adminUserMatch[1])); }
+      catch (error) { return json(res, 400, { error: error.message }); }
     }
     if (url.pathname === '/api/notices' && req.method === 'GET') return json(res, 200, await getNotices(url.searchParams.get('refresh') === '1'));
     if (url.pathname === '/api/chat' && req.method === 'POST') return await handleChat(req, res);

@@ -287,6 +287,17 @@ footer button{background:none;border:none;color:var(--tx2);font-size:12.5px;text
 .schedule-row b{display:block;font-size:13px;word-break:break-all}
 .schedule-row small{display:block;margin-top:4px;color:var(--tx2);font-size:11px}
 .schedule-row>span{flex:0 0 auto;color:var(--tx3);font-size:11px}
+.admin-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:16px 0}
+.admin-stats>div{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card2);text-align:center}
+.admin-stats b{display:block;color:var(--teal);font-size:26px}
+.admin-stats span{color:var(--tx2);font-size:11px}
+.admin-user-list{display:grid;gap:10px;max-height:52vh;overflow-y:auto}
+.admin-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
+.admin-user-info small{display:block;margin-top:5px;color:var(--tx2);font-size:11px}
+.admin-user-info b small{font-weight:400}
+.admin-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.admin-actions button:disabled{cursor:not-allowed;opacity:.35}
+.admin-delete{color:var(--rose)!important}
 .notice-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}
 .notice-tabs button{padding:6px 12px;border:1px solid var(--line2);border-radius:999px;background:var(--card);color:var(--tx2);font-size:12px}
 .notice-tabs button.on{border-color:var(--teal);color:var(--teal);background:#2dd4bf12}
@@ -319,6 +330,7 @@ footer button{background:none;border:none;color:var(--tx2);font-size:12.5px;text
   .g2,.g3,.g4{grid-template-columns:1fr} .hbar{padding:10px 14px;gap:8px}
   .school,.vline,.xpchip{display:none} .brand .en{display:none} main{padding:18px 14px 60px}
   .hact .btn{padding:7px 9px;font-size:11px}
+  .admin-user-row{grid-template-columns:1fr} .admin-actions{justify-content:flex-start}
   .weekgrid{grid-template-columns:repeat(2,1fr)} .sem{grid-template-columns:1fr}
   .hero{min-height:520px} .hero .mascot{width:120px}
   .chatbox{height:68svh;min-height:460px}
