@@ -19,6 +19,7 @@ html[data-theme="light"]{
   --glow:0 10px 34px -14px rgba(139,92,246,.35);
 }
 *{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
 html{scroll-behavior:smooth}
 body{
   font-family:var(--font); background:var(--bg); color:var(--tx);
@@ -278,9 +279,25 @@ footer button{background:none;border:none;color:var(--tx2);font-size:12.5px;text
 .bubble{position:relative;background:var(--card2);border:1px solid var(--line2);border-radius:14px;padding:10px 14px;font-size:13px;color:var(--tx2)}
 .form-error{min-height:20px;margin:8px 0 12px;color:var(--rose);font-size:12.5px}
 .auth-form .btn{width:100%}
-.user-avatar{display:inline-grid;place-items:center;flex:0 0 auto;width:36px;height:36px;padding:0;border:1px solid #2dd4bf66;border-radius:50%;color:#fff;background:linear-gradient(135deg,#2dd4bf,#8b5cf6);font-weight:800;box-shadow:0 0 18px #2dd4bf22}
+.user-avatar{display:inline-grid;place-items:center;flex:0 0 auto;width:36px;height:36px;padding:0;border:1px solid #2dd4bf66;border-radius:50%;color:#fff;background:linear-gradient(135deg,#2dd4bf,#8b5cf6);background-size:cover;background-position:center;font-weight:800;box-shadow:0 0 18px #2dd4bf22;object-fit:cover}
+.user-avatar.has-image span{display:none}
 .user-avatar.large{width:54px;height:54px;font-size:21px}
 .profile-head{display:flex;align-items:center;gap:14px}
+.user-avatar.xlarge{width:96px;height:96px;font-size:34px}
+.profile-tabs{display:flex;gap:6px;margin:16px 0;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.profile-tabs button{flex:1;padding:9px 8px;border:0;border-radius:9px;background:transparent;color:var(--tx2);font-size:12px}
+.profile-tabs button.on{color:#fff;background:var(--grad)}
+.profile-panel{min-height:240px}
+.profile-edit{display:grid;grid-template-columns:150px 1fr;gap:22px;align-items:center}
+.avatar-edit{display:grid;gap:10px;justify-items:center;text-align:center}
+.avatar-edit small{color:var(--tx3);font-size:10px;line-height:1.5}
+.profile-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:18px 0}
+.profile-stats>div{padding:13px 8px;border:1px solid var(--line);border-radius:11px;background:var(--card2);text-align:center}
+.profile-stats b{display:block;color:var(--teal);font-size:21px}
+.profile-stats span{color:var(--tx2);font-size:10px}
+.settings-list{display:grid;gap:9px}
+.settings-list .btn{width:100%;justify-content:center}
+.settings-list .danger{color:var(--rose)}
 .sync-status{margin-top:12px;padding:9px 12px;border:1px solid #2dd4bf33;border-radius:10px;color:var(--teal);background:#2dd4bf0b;font-size:12px}
 .schedule-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
 .schedule-row:last-child{border-bottom:0}
@@ -331,6 +348,8 @@ footer button{background:none;border:none;color:var(--tx2);font-size:12.5px;text
   .school,.vline,.xpchip{display:none} .brand .en{display:none} main{padding:18px 14px 60px}
   .hact .btn{padding:7px 9px;font-size:11px}
   .admin-user-row{grid-template-columns:1fr} .admin-actions{justify-content:flex-start}
+  .profile-edit{grid-template-columns:1fr} .profile-stats{grid-template-columns:repeat(2,1fr)}
+  .profile-tabs button{font-size:11px;padding:8px 4px}
   .weekgrid{grid-template-columns:repeat(2,1fr)} .sem{grid-template-columns:1fr}
   .hero{min-height:520px} .hero .mascot{width:120px}
   .chatbox{height:68svh;min-height:460px}

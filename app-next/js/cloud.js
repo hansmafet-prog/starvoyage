@@ -102,6 +102,13 @@ export class Cloud {
     return result.schedule;
   }
 
+  async updateProfile(profile) {
+    const result = await this.request('/api/user/profile', { method: 'PATCH', body: JSON.stringify(profile) });
+    this.user = result.user;
+    this.onUser(this.user);
+    return this.user;
+  }
+
   async adminUsers() {
     return this.request('/api/admin/users');
   }

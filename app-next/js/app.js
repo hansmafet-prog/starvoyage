@@ -436,8 +436,11 @@ let noticeCategory = '全部';
 
 function paintUser(user) {
   $('#authBtn').hidden = Boolean(user);
-  $('#userBtn').hidden = !user;
-  if (user) $('#userInitial').textContent = (user.displayName || user.username).slice(0, 1).toUpperCase();
+  const button = $('#userBtn');
+  button.hidden = !user;
+  button.classList.toggle('has-image', Boolean(user?.avatar));
+  button.style.backgroundImage = user?.avatar ? `url("${user.avatar}")` : '';
+  $('#userInitial').textContent = user ? (user.displayName || user.username).slice(0, 1).toUpperCase() : '';
 }
 
 function openAuth(mode = 'login') {
@@ -476,39 +479,68 @@ function showSchedule(scheduleId) {
   const metadata = Object.entries(schedule.metadata || {}).filter(([key]) => !['学号', '姓名'].includes(key));
   modal(`<span class="klabel">MY SCHEDULE</span><h2 class="sec" style="font-size:21px;margin:6px 36px 4px 0">${esc(schedule.fileName)}</h2><p class="muted" style="font-size:12px">${schedule.courses.length} 门课程 · ${entries.length} 条上课安排</p><div class="profile-meta">${metadata.map(([key, value]) => `<span class="tag">${esc(key)} · ${esc(value)}</span>`).join('')}</div><div class="schedule-detail">${entries.map((entry) => `<article class="schedule-entry"><div class="spread"><b>${esc(entry.name)}</b><span class="tag t">${esc(entry.day || '星期未识别')} · ${esc(entry.time || '节次未识别')}</span></div><small>${esc(entry.weeks)} · 课程代码 ${esc(entry.code)}</small><small>${esc(entry.location || '地点未标注')}${entry.teacher ? ` · ${esc(entry.teacher)}` : ''}</small></article>`).join('') || '<p class="muted">没有可显示的上课安排。</p>'}</div><div class="row" style="margin-top:16px"><button class="btn" id="scheduleUse">用于智能规划</button><button class="btn ghost" id="scheduleBack">返回个人中心</button></div>`);
   $('#scheduleUse').onclick = () => useSchedule(schedule);
-  $('#scheduleBack').onclick = showProfile;
+  $('#scheduleBack').onclick = () => showProfile('schedules');
 }
 
-function showProfile() {
+function avatarMarkup(user, className = '') {
+  const name = user.displayName || user.username;
+  if (user.avatar) return `<img class="user-avatar ${className}" src="${esc(user.avatar)}" alt="${esc(name)}的头像">`;
+  return `<span class="user-avatar ${className}">${esc(name.slice(0, 1).toUpperCase())}</span>`;
+}
+
+function profileStats() {
+  return `<div class="profile-stats"><div><b>${S.plans.length}</b><span>学习规划</span></div><div><b>${S.schedules?.length || 0}</b><span>导入课表</span></div><div><b>${S.reviews.length}</b><span>每周复盘</span></div><div><b>${S.xp}</b><span>学习 XP</span></div></div>`;
+}
+
+function showProfile(tab = 'profile') {
   if (!cloud.user) { openAuth(); return; }
+  const user = cloud.user;
   const schedules = Array.isArray(S.schedules) ? S.schedules : [];
-  const displayName = cloud.user.displayName || cloud.user.username;
-  modal(`<div class="profile-head"><span class="user-avatar large">${esc(displayName.slice(0, 1).toUpperCase())}</span><div><h2 class="sec" style="font-size:21px;margin:0">${esc(displayName)}</h2><p class="muted" style="margin:4px 0 0">@${esc(cloud.user.username)}</p></div></div><div class="sync-status" id="syncStatus">${esc(cloud.status)}</div><div class="card pad" style="margin-top:16px"><div class="spread"><div><span class="klabel">MY SCHEDULES</span><h3 style="margin:4px 0 0">我的课表</h3></div><button class="btn sm" id="profileUpload">上传 DOCX</button></div><div id="scheduleList">${schedules.length ? schedules.map((schedule) => `<div class="schedule-row"><div><b>${esc(schedule.fileName)}</b><small>${esc(schedule.metadata?.专业 || '专业未识别')} · ${schedule.courses.length} 门课程 · ${schedule.entries?.length || 0} 条安排</small><span class="schedule-date">导入于 ${new Date(schedule.importedAt).toLocaleDateString('zh-CN')}</span></div><div class="schedule-actions"><button class="btn ghost sm" data-schedule-view="${esc(schedule.id)}">查看</button><button class="btn ghost sm" data-schedule-use="${esc(schedule.id)}">用于规划</button><button class="iconbtn" data-schedule-delete="${esc(schedule.id)}" title="删除课表">×</button></div></div>`).join('') : '<p class="muted">还没有课表。上传学校导出的 DOCX 后，课程可用于智能规划。</p>'}</div></div><div class="row" style="margin-top:18px"><button class="btn ghost" id="syncNow">立即同步</button><button class="btn ghost" id="logoutBtn" style="color:var(--rose)">退出登录</button></div>`);
-  if (cloud.user.role === 'admin') {
-    const adminButton = document.createElement('button');
-    adminButton.className = 'btn ghost';
-    adminButton.id = 'adminUsersBtn';
-    adminButton.textContent = '用户管理';
-    adminButton.onclick = showAdminUsers;
-    $('#syncNow').before(adminButton);
+  const tabs = [['profile', '资料设置'], ['schedules', '我的课表'], ['settings', '账号与数据']];
+  let content = '';
+  if (tab === 'profile') {
+    content = `<div class="profile-edit"><div class="avatar-edit">${avatarMarkup(user, 'xlarge')}<div class="row"><button class="btn ghost sm" id="avatarChoose">更换头像</button><button class="btn ghost sm" id="avatarRemove" ${user.avatar ? '' : 'hidden'}>移除</button></div><small>支持 PNG / JPEG / WebP，不超过 300KB</small></div><div class="profile-fields"><div class="field"><label for="profileName">昵称</label><input id="profileName" maxlength="24" value="${esc(user.displayName || user.username)}"><div class="hint">昵称会同步到其他设备，账号 ${esc(user.username)} 不可修改</div></div><button class="btn" id="profileSave">保存资料</button></div></div>${profileStats()}`;
+  } else if (tab === 'schedules') {
+    content = `<div class="spread"><div><span class="klabel">MY SCHEDULES</span><h3 style="margin:4px 0 0">我的课表</h3></div><button class="btn sm" id="profileUpload">上传 DOCX</button></div><div id="scheduleList">${schedules.length ? schedules.map((schedule) => `<div class="schedule-row"><div><b>${esc(schedule.fileName)}</b><small>${esc(schedule.metadata?.专业 || '专业未识别')} · ${schedule.courses.length} 门课程 · ${schedule.entries?.length || 0} 条安排</small><span class="schedule-date">导入于 ${new Date(schedule.importedAt).toLocaleDateString('zh-CN')}</span></div><div class="schedule-actions"><button class="btn ghost sm" data-schedule-view="${esc(schedule.id)}">查看</button><button class="btn ghost sm" data-schedule-use="${esc(schedule.id)}">用于规划</button><button class="iconbtn" data-schedule-delete="${esc(schedule.id)}" title="删除课表">×</button></div></div>`).join('') : '<p class="muted">还没有课表。上传学校导出的 DOCX 后，课程可用于智能规划。</p>'}</div>`;
+  } else {
+    content = `${profileStats()}<div class="settings-list"><button class="btn ghost" id="syncNow">立即同步到云端</button><button class="btn ghost" id="profileExport">导出我的数据</button>${user.role === 'admin' ? '<button class="btn ghost" id="adminUsersBtn">用户管理</button>' : ''}<button class="btn ghost danger" id="logoutBtn">退出当前账号</button></div><div class="bubble" style="margin-top:14px">账号创建于 ${new Date(user.createdAt).toLocaleDateString('zh-CN')}。退出登录不会删除本机或云端数据。</div>`;
   }
-  $('#profileUpload').onclick = () => $('#docxInput').click();
-  $('#syncNow').onclick = () => cloud.saveNow().then(() => showProfile()).catch((error) => toast(error.message));
-  $('#logoutBtn').onclick = async () => {
-    try { await cloud.logout(); closeModal(); toast('已退出登录'); }
-    catch (error) { toast(`退出失败：${error.message}`); }
-  };
-  $$('[data-schedule-view]').forEach((button) => { button.onclick = () => showSchedule(button.dataset.scheduleView); });
-  $$('[data-schedule-use]').forEach((button) => { button.onclick = () => { const schedule = schedules.find((item) => item.id === button.dataset.scheduleUse); if (schedule) useSchedule(schedule); }; });
-  $$('[data-schedule-delete]').forEach((button) => {
-    button.onclick = async () => {
-      if (!confirm('确定从本机和云端删除这份课表吗？')) return;
-      S.schedules = schedules.filter((item) => item.id !== button.dataset.scheduleDelete);
-      save();
-      try { await cloud.saveNow(); showProfile(); toast('课表已删除'); }
-      catch (error) { toast(`云端删除失败：${error.message}`); }
+  modal(`<div class="profile-head">${avatarMarkup(user, 'large')}<div><h2 class="sec" style="font-size:21px;margin:0">${esc(user.displayName || user.username)}</h2><p class="muted" style="margin:4px 0 0">@${esc(user.username)}${user.role === 'admin' ? ' · 管理员' : ''}</p></div></div><div class="sync-status" id="syncStatus">${esc(cloud.status)}</div><div class="profile-tabs">${tabs.map(([id, label]) => `<button data-profile-tab="${id}" class="${id === tab ? 'on' : ''}">${label}</button>`).join('')}</div><div class="profile-panel">${content}</div>`);
+  $$('[data-profile-tab]').forEach((button) => { button.onclick = () => showProfile(button.dataset.profileTab); });
+  if (tab === 'profile') {
+    $('#profileSave').onclick = async () => {
+      try { await cloud.updateProfile({ displayName: $('#profileName').value.trim() }); showProfile('profile'); toast('昵称已保存并同步'); }
+      catch (error) { toast(error.message); }
     };
-  });
+    $('#avatarChoose').onclick = () => $('#avatarInput').click();
+    $('#avatarRemove').onclick = async () => {
+      try { await cloud.updateProfile({ avatar: '' }); showProfile('profile'); toast('已恢复默认头像'); }
+      catch (error) { toast(error.message); }
+    };
+  }
+  if (tab === 'schedules') {
+    $('#profileUpload').onclick = () => $('#docxInput').click();
+    $$('[data-schedule-view]').forEach((button) => { button.onclick = () => showSchedule(button.dataset.scheduleView); });
+    $$('[data-schedule-use]').forEach((button) => { button.onclick = () => { const schedule = schedules.find((item) => item.id === button.dataset.scheduleUse); if (schedule) useSchedule(schedule); }; });
+    $$('[data-schedule-delete]').forEach((button) => {
+      button.onclick = async () => {
+        if (!confirm('确定从本机和云端删除这份课表吗？')) return;
+        S.schedules = schedules.filter((item) => item.id !== button.dataset.scheduleDelete);
+        save();
+        try { await cloud.saveNow(); showProfile('schedules'); toast('课表已删除'); }
+        catch (error) { toast(`云端删除失败：${error.message}`); }
+      };
+    });
+  }
+  if (tab === 'settings') {
+    $('#syncNow').onclick = () => cloud.saveNow().then(() => showProfile('settings')).catch((error) => toast(error.message));
+    $('#profileExport').onclick = doExport;
+    if (user.role === 'admin') $('#adminUsersBtn').onclick = showAdminUsers;
+    $('#logoutBtn').onclick = async () => {
+      try { await cloud.logout(); closeModal(); toast('已退出登录'); }
+      catch (error) { toast(`退出失败：${error.message}`); }
+    };
+  }
 }
 
 async function showAdminUsers() {
@@ -521,7 +553,7 @@ async function showAdminUsers() {
       return `<article class="admin-user-row"><div class="admin-user-info"><div class="spread"><b>${esc(user.displayName)} <small>@${esc(user.username)}</small></b><span class="tag ${user.role === 'admin' ? 'v' : 't'}">${user.role === 'admin' ? '管理员' : '用户'}${user.disabled ? ' · 已停用' : ''}</span></div><small>规划 ${user.stats.plans} · 课表 ${user.stats.schedules} · 复盘 ${user.stats.reviews} · XP ${user.stats.xp}</small><small>注册于 ${new Date(user.createdAt).toLocaleDateString('zh-CN')}</small></div><div class="admin-actions"><button class="btn ghost sm" data-admin-role="${user.id}" data-role="${user.role}" ${self ? 'disabled' : ''}>${user.role === 'admin' ? '设为用户' : '设为管理员'}</button><button class="btn ghost sm" data-admin-disable="${user.id}" data-disabled="${user.disabled}" ${self ? 'disabled' : ''}>${user.disabled ? '启用' : '停用'}</button><button class="btn ghost sm admin-delete" data-admin-delete="${user.id}" ${self ? 'disabled' : ''}>删除</button></div></article>`;
     }).join('')}</div><div class="row" style="margin-top:16px"><button class="btn ghost" id="adminBack">返回个人中心</button></div>`);
     $('#adminRefresh').onclick = showAdminUsers;
-    $('#adminBack').onclick = showProfile;
+    $('#adminBack').onclick = () => showProfile('settings');
     $$('[data-admin-role]').forEach((button) => {
       if (button.disabled) return;
       button.onclick = async () => {
@@ -572,7 +604,7 @@ async function openNotices(force = false) {
 }
 
 $('#authBtn').onclick = () => openAuth();
-$('#userBtn').onclick = showProfile;
+$('#userBtn').onclick = () => showProfile();
 $('#noticeBtn').onclick = () => openNotices();
 $('#docxPlanBtn').onclick = () => {
   if (!cloud.user) { toast('登录后即可上传并同步课表'); openAuth(); return; }
@@ -588,8 +620,29 @@ $('#docxInput').onchange = async (event) => {
 
     $('#fCourses').value = schedule.courses.join('、');
     save();
-    showProfile();
+    showProfile('schedules');
     toast(`已导入 ${schedule.courses.length} 门课程并同步`);
+  } catch (error) {
+    toast(error.message);
+  }
+};
+
+$('#avatarInput').onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { toast('头像仅支持 PNG、JPEG 或 WebP'); return; }
+  if (file.size > 300 * 1024) { toast('头像图片不能超过 300KB'); return; }
+  try {
+    const avatar = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('头像读取失败'));
+      reader.readAsDataURL(file);
+    });
+    await cloud.updateProfile({ avatar });
+    showProfile('profile');
+    toast('头像已更新并同步');
   } catch (error) {
     toast(error.message);
   }
