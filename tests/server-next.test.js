@@ -98,3 +98,13 @@ test('自定义目标保留原文不误回退就业', async () => {
   assert.equal(j.plan.goalLabel, '转机器人方向');
   assert.ok(j.plan.phases.length >= 3);
 });
+
+test('css/js 协商缓存命中返回 304', async () => {
+  const first = await fetch(`${BASE}/css/app.css`);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  const etag = first.headers.get('etag');
+  assert.ok(etag);
+  const second = await fetch(`${BASE}/css/app.css`, { headers: { 'If-None-Match': etag } });
+  assert.equal(second.status, 304);
+});
