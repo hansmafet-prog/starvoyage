@@ -484,6 +484,14 @@ function showProfile() {
   const schedules = Array.isArray(S.schedules) ? S.schedules : [];
   const displayName = cloud.user.displayName || cloud.user.username;
   modal(`<div class="profile-head"><span class="user-avatar large">${esc(displayName.slice(0, 1).toUpperCase())}</span><div><h2 class="sec" style="font-size:21px;margin:0">${esc(displayName)}</h2><p class="muted" style="margin:4px 0 0">@${esc(cloud.user.username)}</p></div></div><div class="sync-status" id="syncStatus">${esc(cloud.status)}</div><div class="card pad" style="margin-top:16px"><div class="spread"><div><span class="klabel">MY SCHEDULES</span><h3 style="margin:4px 0 0">我的课表</h3></div><button class="btn sm" id="profileUpload">上传 DOCX</button></div><div id="scheduleList">${schedules.length ? schedules.map((schedule) => `<div class="schedule-row"><div><b>${esc(schedule.fileName)}</b><small>${esc(schedule.metadata?.专业 || '专业未识别')} · ${schedule.courses.length} 门课程 · ${schedule.entries?.length || 0} 条安排</small><span class="schedule-date">导入于 ${new Date(schedule.importedAt).toLocaleDateString('zh-CN')}</span></div><div class="schedule-actions"><button class="btn ghost sm" data-schedule-view="${esc(schedule.id)}">查看</button><button class="btn ghost sm" data-schedule-use="${esc(schedule.id)}">用于规划</button><button class="iconbtn" data-schedule-delete="${esc(schedule.id)}" title="删除课表">×</button></div></div>`).join('') : '<p class="muted">还没有课表。上传学校导出的 DOCX 后，课程可用于智能规划。</p>'}</div></div><div class="row" style="margin-top:18px"><button class="btn ghost" id="syncNow">立即同步</button><button class="btn ghost" id="logoutBtn" style="color:var(--rose)">退出登录</button></div>`);
+  if (cloud.user.role === 'admin') {
+    const adminButton = document.createElement('button');
+    adminButton.className = 'btn ghost';
+    adminButton.id = 'adminUsersBtn';
+    adminButton.textContent = '用户管理';
+    adminButton.onclick = showAdminUsers;
+    $('#syncNow').before(adminButton);
+  }
   $('#profileUpload').onclick = () => $('#docxInput').click();
   $('#syncNow').onclick = () => cloud.saveNow().then(() => showProfile()).catch((error) => toast(error.message));
   $('#logoutBtn').onclick = async () => {
@@ -501,6 +509,47 @@ function showProfile() {
       catch (error) { toast(`云端删除失败：${error.message}`); }
     };
   });
+}
+
+async function showAdminUsers() {
+  if (cloud.user?.role !== 'admin') { toast('仅管理员可访问用户管理'); return; }
+  modal('<span class="klabel">ADMIN CONSOLE</span><h2 class="sec" style="font-size:22px">正在读取用户列表…</h2>');
+  try {
+    const data = await cloud.adminUsers();
+    modal(`<div class="spread"><div><span class="klabel">ADMIN CONSOLE</span><h2 class="sec" style="font-size:22px;margin:4px 0 0">用户管理</h2></div><button class="btn ghost sm" id="adminRefresh">刷新</button></div><div class="admin-stats"><div><b>${data.total}</b><span>注册用户</span></div><div><b>${data.activeAdmins}</b><span>有效管理员</span></div></div><div class="admin-user-list">${data.users.map((user) => {
+      const self = user.id === cloud.user.id;
+      return `<article class="admin-user-row"><div class="admin-user-info"><div class="spread"><b>${esc(user.displayName)} <small>@${esc(user.username)}</small></b><span class="tag ${user.role === 'admin' ? 'v' : 't'}">${user.role === 'admin' ? '管理员' : '用户'}${user.disabled ? ' · 已停用' : ''}</span></div><small>规划 ${user.stats.plans} · 课表 ${user.stats.schedules} · 复盘 ${user.stats.reviews} · XP ${user.stats.xp}</small><small>注册于 ${new Date(user.createdAt).toLocaleDateString('zh-CN')}</small></div><div class="admin-actions"><button class="btn ghost sm" data-admin-role="${user.id}" data-role="${user.role}" ${self ? 'disabled' : ''}>${user.role === 'admin' ? '设为用户' : '设为管理员'}</button><button class="btn ghost sm" data-admin-disable="${user.id}" data-disabled="${user.disabled}" ${self ? 'disabled' : ''}>${user.disabled ? '启用' : '停用'}</button><button class="btn ghost sm admin-delete" data-admin-delete="${user.id}" ${self ? 'disabled' : ''}>删除</button></div></article>`;
+    }).join('')}</div><div class="row" style="margin-top:16px"><button class="btn ghost" id="adminBack">返回个人中心</button></div>`);
+    $('#adminRefresh').onclick = showAdminUsers;
+    $('#adminBack').onclick = showProfile;
+    $$('[data-admin-role]').forEach((button) => {
+      if (button.disabled) return;
+      button.onclick = async () => {
+        try { await cloud.adminAction(button.dataset.adminRole, { action: 'role', role: button.dataset.role === 'admin' ? 'user' : 'admin' }); toast('角色已更新'); await showAdminUsers(); }
+        catch (error) { toast(error.message); }
+      };
+    });
+    $$('[data-admin-disable]').forEach((button) => {
+      if (button.disabled) return;
+      button.onclick = async () => {
+        const disabling = button.dataset.disabled !== 'true';
+        if (!confirm(`确定${disabling ? '停用' : '启用'}这个账号吗？`)) return;
+        try { await cloud.adminAction(button.dataset.adminDisable, { action: disabling ? 'disable' : 'enable' }); toast('账号状态已更新'); await showAdminUsers(); }
+        catch (error) { toast(error.message); }
+      };
+    });
+    $$('[data-admin-delete]').forEach((button) => {
+      if (button.disabled) return;
+      button.onclick = async () => {
+        if (!confirm('确定永久删除该用户及其云端数据吗？此操作不可恢复。')) return;
+        try { await cloud.adminDelete(button.dataset.adminDelete); toast('用户已删除'); await showAdminUsers(); }
+        catch (error) { toast(error.message); }
+      };
+    });
+  } catch (error) {
+    toast(error.message);
+    showProfile();
+  }
 }
 
 function renderNotices() {

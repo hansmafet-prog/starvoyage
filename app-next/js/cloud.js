@@ -102,6 +102,18 @@ export class Cloud {
     return result.schedule;
   }
 
+  async adminUsers() {
+    return this.request('/api/admin/users');
+  }
+
+  async adminAction(id, action) {
+    return this.request(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(action) });
+  }
+
+  async adminDelete(id) {
+    return this.request(`/api/admin/users/${id}`, { method: 'DELETE' });
+  }
+
   async notices(force = false) {
     return this.request(`/api/notices${force ? '?refresh=1' : ''}`);
   }
