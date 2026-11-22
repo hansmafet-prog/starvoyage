@@ -163,7 +163,7 @@ html[data-theme="light"] .hero .veil{background:linear-gradient(100deg,rgba(242,
 .step p{font-size:13.5px;color:var(--tx2)}
 
 /* ===== 聊天 ===== */
-.chatbox{display:flex;flex-direction:column;height:min(62vh,640px)}
+.chatbox{display:flex;flex-direction:column;height:min(78vh,900px);min-height:580px}
 .chatlog{flex:1;overflow-y:auto;padding:22px;display:flex;flex-direction:column;gap:16px}
 .msg{display:flex;gap:10px;max-width:86%;animation:vin .4s}
 .msg .av{width:34px;height:34px;border-radius:50%;flex-shrink:0;background:#fff url("../assets/mascot-sm.png") center 22%/165% no-repeat;border:1px solid var(--line2)}
@@ -287,6 +287,7 @@ footer button{background:none;border:none;color:var(--tx2);font-size:12.5px;text
   .school b{font-size:13px} .brand .en{display:none} main{padding:18px 14px 60px}
   .weekgrid{grid-template-columns:repeat(2,1fr)} .sem{grid-template-columns:1fr}
   .hero{min-height:520px} .hero .mascot{width:120px}
+  .chatbox{height:68svh;min-height:460px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
