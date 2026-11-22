@@ -65,8 +65,8 @@ v0.4 基线：82 项测试全部通过（v0.3 的 74 项保持兼容 + 星航服
 
 - 服务：`zhiya.service` → `node /opt/zhiya/server-next.js`，PORT=4173。
 - nginx 80 反代 4173；`/api/` 单独关闭缓冲并放宽读超时以支持 SSE。
-- 自动发布：`zhiya-deploy.timer` 每分钟轮询 `origin/main`，有新合入即 `reset --hard` + 重启服务；健康检查失败自动回滚到上一提交；日志 `/var/log/zhiya-deploy.log`，旧版备份 `/opt/zhiya.bak-*`。MR 合入后约 1 分钟公网自动更新，无需手动部署。
-- 一键脚本：仓库外 `deploy-zhiya.ps1`（上传全仓 → 重写 unit → restart → nginx 校验），仅用于 nginx/unit 等基础设施变更；代码更新走自动发布。
+- 手动部署：`/opt/zhiya` 为仓库克隆。改动合入 main 后 SSH 执行 `cd /opt/zhiya && git fetch -q origin main && git reset -q --hard origin/main && systemctl restart zhiya`，再 `curl -s http://127.0.0.1:4173/api/health` 验收；失败用 `git reflog` 找旧 hash 回滚。旧版备份 `/opt/zhiya.bak-*`。
+- 一键脚本：仓库外 `deploy-zhiya.ps1`（上传全仓 → 重写 unit → restart → nginx 校验），仅用于 nginx/unit 等基础设施变更；日常代码更新走上面的手动部署命令。
 - Docker 镜像（`Dockerfile`）已切换构建星航 v0.4，默认容器端口 4174，包含 `app-next/`、共享规则引擎和课程解析器。
 
 ## 目录结构
