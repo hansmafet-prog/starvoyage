@@ -2,6 +2,16 @@
 import { INTRO_LINES, QUICK_ASKS, DIRECTIONS, ROADMAP, CALENDAR, WEEK_TEMPLATE, MOODS } from './data.js';
 import { extractCourses } from '/shared/course-parser.js';
 import { generatePlan } from '/shared/planner.js';
+import {
+  createSnapshot, pauseSnapshot, resumeSnapshot, tickSnapshot, restoreDecision,
+  buildFinalSession, resolveOutcome, remainingSeconds, remainingBreakSeconds
+} from '/shared/focus.js';
+import { addDays, addMonths, mondayOf, diffDays, rangeDayCount, toLocalDateKey, isValidIsoDate } from '/shared/dates.js';
+import {
+  buildRangeContext, rangeMetrics, streakDays, planVsActual, compareToPrevious,
+  effectiveByDay, buildReviewCsv, formatRangeLabel, sessionTargetLabel,
+  allocateMinutes, buildPieSlices, normalizePercent, isUnallocatedKey, QUADRANTS
+} from '/shared/stats.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -11,9 +21,22 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ---------- 状态 ---------- */
 const KEY = 'xinghang_v1';
-const def = () => ({ plans: [], done: {}, xp: 0, streak: 0, lastCheck: '', reviews: [], chats: [], pomo: { date: today(), n: 0 }, theme: 'dark', introSeen: false });
+const def = () => ({
+  plans: [], done: {}, xp: 0, streak: 0, lastCheck: '', reviews: [], chats: [], pomo: { date: today(), n: 0 }, theme: 'dark', introSeen: false,
+  settings: { pomoMin: 25, breakMin: 5, dailyGoal: 120, buffer: 480, notify: false },
+  focus: { active: null, sessions: [], breakUntilMs: 0 },
+  taskMeta: {}
+});
 let S = load();
-function load() { try { return { ...def(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return def(); } }
+function load() {
+  try {
+    const s = { ...def(), ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    s.settings = { ...def().settings, ...(s.settings || {}) };
+    s.focus = { ...def().focus, ...(s.focus || {}) };
+    s.taskMeta = s.taskMeta || {};
+    return s;
+  } catch { return def(); }
+}
 function save() { localStorage.setItem(KEY, JSON.stringify(S)); paintXp(); }
 function paintXp() { $('#xpChip').textContent = `Lv.${Math.floor(S.xp / 100) + 1} · ${S.xp} XP`; }
 
@@ -89,6 +112,7 @@ function go(v) {
   if (v === 'tasks') paintTasks();
   if (v === 'review') paintReview();
   if (v === 'plan') paintPlanList();
+  if (v === 'focus') paintFocusAll();
   if (v === 'chat') setTimeout(() => $('#chatInput').focus(), 300);
 }
 $$('#nav button').forEach((b) => b.onclick = () => go(b.dataset.v));
@@ -120,10 +144,10 @@ const FEATS = [
   ['chat', 'AI 生涯顾问', '流式对话，保研/就业/考公/竞赛/学习方法随问随答。', 'linear-gradient(135deg,#2dd4bf,#38bdf8)', 'chat'],
   ['plan', '智能学习规划', '大模型排出 12 周航线：优先级、阶段任务、周模板、风险提醒。', 'linear-gradient(135deg,#8b5cf6,#fb7185)', 'plan'],
   ['road', '四年路线图', '五条毕业航线的学期里程碑 + 全年赛事证书窗口日历。', 'linear-gradient(135deg,#38bdf8,#8b5cf6)', 'road'],
-  ['check', '任务打卡 XP', '勾任务攒 XP、连击升级，彩带庆祝每一次完成。', 'linear-gradient(135deg,#fbbf24,#fb7185)', 'tasks'],
-  ['review', '每周复盘', '记录状态与得失，AI 流式点评并给出下周调整。', 'linear-gradient(135deg,#2dd4bf,#fbbf24)', 'review'],
+  ['check', '任务打卡 XP', '四象限分组 + 逾期红标，勾任务攒 XP、连击升级，彩带庆祝每一次完成。', 'linear-gradient(135deg,#fbbf24,#fb7185)', 'tasks'],
+  ['review', '复盘统计', '日/周/月硬数字：趋势、计划vs实际、环比、CSV 导出，再加 AI 点评。', 'linear-gradient(135deg,#2dd4bf,#fbbf24)', 'review'],
   ['explore', '方向探索', '就业/读研/考公/出国/创业投入产出对比，一键深聊。', 'linear-gradient(135deg,#fb7185,#8b5cf6)', 'explore'],
-  ['focus', '专注番茄钟', '25/50 分钟深潜计时，呼吸陪伴，完成轮次加 XP。', 'linear-gradient(135deg,#38bdf8,#2dd4bf)', 'focus'],
+  ['focus', '专注番茄钟', '时间戳计时：刷新/合盖回来继续走；放弃不计有效时长，完成 +5 XP。', 'linear-gradient(135deg,#38bdf8,#2dd4bf)', 'focus'],
   ['shield', '离线兜底 & 导出', '断网自动本地规则引擎；数据一键导出/导入/打印。', 'linear-gradient(135deg,#64748b,#38bdf8)', 'home']
 ];
 function paintHome() {
@@ -309,8 +333,8 @@ function paintPlanList() {
   $$('#planList [data-load]').forEach((b) => b.onclick = () => { const r = S.plans.find((x) => x.id === b.dataset.load); if (r) renderPlan(r); });
   $$('#planList [data-del]').forEach((b) => b.onclick = () => { S.plans = S.plans.filter((x) => x.id !== b.dataset.del); delete S.done[b.dataset.del]; save(); paintPlanList(); toast('已删除'); });
   const sel = $('#taskPlanSel'); const cur = sel.value;
-  sel.innerHTML = S.plans.map((r) => `<option value="${r.id}">${esc(r.profile.goal).slice(0, 20)}</option>`).join('') || '<option value="">暂无规划</option>';
-  if (cur && S.plans.some((r) => r.id === cur)) sel.value = cur;
+  sel.innerHTML = '<option value="all">全部航线</option>' + S.plans.map((r) => `<option value="${r.id}">${esc(r.profile.goal).slice(0, 20)}</option>`).join('');
+  if (cur && (cur === 'all' || S.plans.some((r) => r.id === cur))) sel.value = cur; else sel.value = 'all';
 }
 $('#taskPlanSel').onchange = paintTasks;
 
@@ -321,27 +345,187 @@ function touchStreak() {
   const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   S.streak = S.lastCheck === y ? S.streak + 1 : 1; S.lastCheck = t; save();
 }
+/* 任务元数据层：预估时长/四象限/截止日，叠加在原有阶段字符串任务上，不动打卡数据 */
+function phaseDue(rec, pi) {
+  const m = /第(\d+)-(\d+)周/.exec(rec.plan.phases[pi]?.weeks || '');
+  const endWeek = m ? Number(m[2]) : (pi + 1) * 4;
+  return addDays(rec.created || today(), endWeek * 7 - 1);
+}
+const metaOf = (planId, tid) => (S.taskMeta[planId] || {})[tid] || {};
+function allTasks() {
+  const out = [];
+  for (const rec of S.plans) {
+    const done = new Set(S.done[rec.id] || []);
+    rec.plan.phases.forEach((ph, pi) => ph.tasks.forEach((t, ti) => {
+      const tid = `${pi}:${ti}`; const m = metaOf(rec.id, tid);
+      out.push({
+        id: `${rec.id}|${tid}`, planId: rec.id, tid, title: t, goalId: rec.id,
+        dueDate: isValidIsoDate(m.due) ? m.due : phaseDue(rec, pi), estimatedMinutes: Number(m.est) || 45,
+        quadrant: m.q || '重要不紧急', done: done.has(tid)
+      });
+    }));
+  }
+  return out;
+}
+const dataView = () => ({ goals: S.plans.map((r) => ({ id: r.id, title: r.profile.goal })), tasks: allTasks(), focusSessions: S.focus.sessions });
+function selectedTasks() { const v = $('#taskPlanSel').value; const all = allTasks(); return v === 'all' ? all : all.filter((t) => t.planId === v); }
+function toggleTask(planId, tid) {
+  const set = new Set(S.done[planId] || []);
+  if (set.has(tid)) { set.delete(tid); addXp(-10); }
+  else {
+    set.add(tid); addXp(10); touchStreak(); confetti(70);
+    if (S.xp % 100 === 0) { confetti(180); toast(`升级！Lv.${Math.floor(S.xp / 100) + 1}`); } else toast('+10 XP');
+  }
+  S.done[planId] = [...set]; save(); paintTasks();
+}
+function openTaskEdit(t) {
+  modal(`<span class="klabel">TASK META</span><h2 class="sec" style="font-size:19px;margin:6px 0 12px">${esc(t.title).slice(0, 30)}</h2>
+  <div class="setform">
+    <div class="field"><label>预估时长（分钟）</label><input id="teEst" type="number" min="5" max="600" step="5" value="${t.estimatedMinutes}"></div>
+    <div class="field"><label>四象限</label><select id="teQ">${QUADRANTS.map((q) => `<option ${q === t.quadrant ? 'selected' : ''}>${q}</option>`).join('')}</select></div>
+    <div class="field"><label>截止日期</label><input id="teDue" type="date" value="${t.dueDate}"></div>
+  </div>
+  <div class="row" style="margin-top:14px"><button class="btn sm" id="teSave">保存</button><button class="btn ghost sm" id="teCancel">取消</button></div>
+  <p class="muted" style="font-size:12.5px;margin-top:10px">预估时长进入时间分配环图与复盘「计划vs实际」；截止日决定逾期红标。</p>`);
+  $('#teCancel').onclick = () => $('#modal').classList.remove('on');
+  $('#teSave').onclick = () => {
+    const est = Math.min(600, Math.max(5, Math.trunc(Number($('#teEst').value) || 45)));
+    const rawDue = $('#teDue').value;
+    const due = isValidIsoDate(rawDue) ? rawDue : t.dueDate;
+    if (rawDue && !isValidIsoDate(rawDue)) toast('日期格式无效，已保留原截止日');
+    S.taskMeta[t.planId] = S.taskMeta[t.planId] || {};
+    S.taskMeta[t.planId][t.tid] = { est, q: $('#teQ').value, due };
+    save(); $('#modal').classList.remove('on'); paintTasks(); toast('任务已更新');
+  };
+}
+const odBadge = (t) => (!t.done && t.dueDate < today()) ? `<span class="od">逾期${diffDays(t.dueDate, today())}天</span>` : '';
+function taskLineHtml(t, showPlan) {
+  const plan = S.plans.find((r) => r.id === t.planId);
+  return `<div class="taskline ${t.done ? 'done' : ''}" data-plan="${t.planId}" data-t="${t.tid}"><button class="ck">✓</button><span class="tt">${esc(t.title)}${showPlan && plan ? `<span class="dim ptag">${esc(plan.profile.goal).slice(0, 10)}</span>` : ''}<span class="dim due">${t.dueDate} · 预估${t.estimatedMinutes}分</span>${odBadge(t)}</span><span class="xp">+10 XP</span><button class="iconbtn edit" data-edit="${t.id}" title="编辑时长/象限/截止">✎</button></div>`;
+}
+function bindTaskLines(root) {
+  $$('.taskline', root).forEach((line) => {
+    line.onclick = (e) => { if (e.target.closest('[data-edit]')) return; toggleTask(line.dataset.plan, line.dataset.t); };
+  });
+  $$('[data-edit]', root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const t = allTasks().find((x) => x.id === b.dataset.edit); if (t) openTaskEdit(t); });
+}
+let taskViewMode = 'phase';
+let allocWeek = mondayOf(today());
+const PIE_COLORS = ['#2dd4bf', '#8b5cf6', '#fbbf24', '#fb7185', '#38bdf8', '#a3e635', '#f472b6', '#64748b'];
+function paintAlloc() {
+  const dv = dataView();
+  const res = allocateMinutes({ tasks: dv.tasks, weekStart: allocWeek, dailyBufferMinutes: S.settings.buffer, goalTitles: Object.fromEntries(dv.goals.map((g) => [g.id, g.title])) });
+  const slices = normalizePercent(buildPieSlices(res));
+  const R = 62, C = 2 * Math.PI * R; let acc = 0;
+  const segs = slices.map((s, i) => {
+    const len = C * s.percent / 100;
+    const color = isUnallocatedKey(s.key) ? 'var(--line2)' : PIE_COLORS[i % PIE_COLORS.length];
+    const seg = `<circle cx="90" cy="90" r="${R}" stroke="${color}" stroke-width="26" fill="none" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 90 90)" data-seg="${s.key}" style="cursor:pointer"><title>${esc(s.label)} ${s.percent}%</title></circle>`;
+    acc += len; return seg;
+  }).join('');
+  const rows = slices.map((s, i) => `<tr data-seg="${s.key}" style="cursor:pointer"><td><i class="dot" style="background:${isUnallocatedKey(s.key) ? 'var(--line2)' : PIE_COLORS[i % PIE_COLORS.length]}"></i>${esc(s.label).slice(0, 16)}</td><td>${(s.minutes / 60).toFixed(1)}</td><td>${s.percent}%</td></tr>`).join('');
+  $('#allocCard').innerHTML = `<div class="card pad rv in">
+    <div class="spread"><div><span class="klabel">TIME ALLOCATION</span><h2 class="sec" style="font-size:18px">本周时间分配</h2></div>
+      <div class="row"><button class="btn ghost sm" data-w="-1">上一周</button><span class="tag t">${allocWeek} 起</span><button class="btn ghost sm" data-w="0">本周</button><button class="btn ghost sm" data-w="1">下一周</button></div></div>
+    ${res.insufficientAllocatable ? '<p class="muted" style="margin-top:10px">留白设置过大，本周可支配时间为 0，请到设置调小「每日必要留白」。</p>' : `
+    <div class="allocwrap">
+      <svg width="180" height="180" viewBox="0 0 180 180">${segs}<text x="90" y="86" text-anchor="middle" class="dn1">已排 ${(res.scheduledMinutes / 60).toFixed(1)}h</text><text x="90" y="104" text-anchor="middle" class="dn2">可支配 ${(res.allocatableMinutes / 60).toFixed(1)}h</text></svg>
+      <table class="legend"><thead><tr><th>扇区</th><th>小时</th><th>百分比</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="muted">本周暂无带预估时长的任务</td></tr>'}</tbody></table>
+    </div>
+    ${res.overcrowded ? `<div class="risk" style="margin-top:10px">已排 ${(res.scheduledMinutes / 60).toFixed(1)}h 超过可支配 ${(res.allocatableMinutes / 60).toFixed(1)}h：砍任务或调小留白，否则环图不再显示未分配扇区。</div>` : ''}
+    <p class="muted" style="font-size:12.5px;margin-top:10px">每扇区百分比合计恒为 100%；可支配 = 周 10080 分钟 − 每日留白×7；点扇区跳转对应航线任务。</p>`}
+  </div>`;
+  $$('#allocCard [data-w]').forEach((b) => b.onclick = () => { allocWeek = Number(b.dataset.w) === 0 ? mondayOf(today()) : addDays(allocWeek, Number(b.dataset.w) * 7); paintAlloc(); });
+  $$('#allocCard [data-seg]').forEach((n) => n.onclick = () => {
+    const key = n.dataset.seg;
+    if (isUnallocatedKey(key)) { toast('未分配＝可支配−已排；给任务设预估时长即可填充'); return; }
+    $('#taskPlanSel').value = key; paintTasks();
+  });
+}
 function paintTasks() {
-  const rec = S.plans.find((r) => r.id === $('#taskPlanSel').value) || S.plans[0];
   const lvl = Math.floor(S.xp / 100) + 1, pct = (S.xp % 100) / 100;
   $('#energyCard').innerHTML = `
     <div class="ring"><svg width="132" height="132"><circle cx="66" cy="66" r="56" stroke="var(--line)" stroke-width="9" fill="none"/><circle cx="66" cy="66" r="56" stroke="url(#eg)" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="${2 * Math.PI * 56}" stroke-dashoffset="${2 * Math.PI * 56 * (1 - pct)}" transform="rotate(-90 66 66)"/><defs><linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fbbf24"/><stop offset="1" stop-color="#fb7185"/></linearGradient></defs></svg><div class="val"><div><b>Lv.${lvl}</b><span>${S.xp % 100}/100 XP</span></div></div></div>
     <div><h2 class="sec" style="font-size:20px">连击 ${S.streak} 天 · 总能量 ${S.xp} XP</h2><p class="muted" style="font-size:13.5px">每完成一个任务 +10 XP，每 100 XP 升一级；取消勾选会扣回，防刷分。今天打卡即续连击。</p></div>
     <div class="bubble" style="max-width:260px">${S.streak >= 3 ? '连击状态火热，桂小星为你骄傲！' : '完成第一个任务，点燃今天的连击。'}</div>`;
-  if (!rec) { $('#taskList').innerHTML = '<div class="card pad muted">先去「智能规划」生成一条航线，任务会自动出现在这里。</div>'; return; }
-  const done = new Set(S.done[rec.id] || []);
-  $('#taskList').innerHTML = rec.plan.phases.map((ph, pi) => `<div class="card pad rv in" style="margin-bottom:14px"><span class="klabel">${esc(ph.weeks)}</span><h2 class="sec" style="font-size:17px;margin-bottom:12px">${esc(ph.focus)}</h2>${ph.tasks.map((t, ti) => { const id = `${pi}:${ti}`; return `<div class="taskline ${done.has(id) ? 'done' : ''}" data-t="${id}"><button class="ck">✓</button><span class="tt">${esc(t)}</span><span class="xp">+10 XP</span></div>`; }).join('')}</div>`).join('');
-  $$('#taskList .taskline').forEach((line) => line.onclick = () => {
-    const id = line.dataset.t; const set = new Set(S.done[rec.id] || []);
-    if (set.has(id)) { set.delete(id); addXp(-10); line.classList.remove('done'); }
-    else { set.add(id); addXp(10); touchStreak(); line.classList.add('done'); confetti(70); if (S.xp % 100 === 0) { confetti(180); toast(`升级！Lv.${Math.floor(S.xp / 100) + 1}`); } else toast('+10 XP'); }
-    S.done[rec.id] = [...set]; save(); paintTasks();
-  });
+  paintAlloc();
+  $('#taskViewToggle').innerHTML = `<button data-m="phase" class="${taskViewMode === 'phase' ? 'on' : ''}">阶段视图</button><button data-m="quad" class="${taskViewMode === 'quad' ? 'on' : ''}">四象限</button>`;
+  $$('#taskViewToggle button').forEach((b) => b.onclick = () => { taskViewMode = b.dataset.m; paintTasks(); });
+  if (!S.plans.length) { $('#taskList').innerHTML = '<div class="card pad muted">先去「智能规划」生成一条航线，任务会自动出现在这里。</div>'; return; }
+  const tasks = selectedTasks();
+  if (taskViewMode === 'quad') {
+    $('#taskList').innerHTML = QUADRANTS.map((q, qi) => {
+      const group = tasks.filter((t) => t.quadrant === q);
+      return `<div class="card pad rv in quad q${qi}" style="margin-bottom:14px"><div class="spread"><h2 class="sec" style="font-size:17px">${q}</h2><span class="tag ${qi === 0 ? 'a' : 't'}">${group.length} 项</span></div>${group.length ? group.map((t) => taskLineHtml(t, $('#taskPlanSel').value === 'all')).join('') : '<p class="muted" style="font-size:13px">暂无任务</p>'}</div>`;
+    }).join('');
+  } else {
+    const recs = $('#taskPlanSel').value === 'all' ? S.plans : S.plans.filter((r) => r.id === $('#taskPlanSel').value);
+    $('#taskList').innerHTML = recs.map((rec) => `<div class="card pad rv in" style="margin-bottom:14px"><span class="klabel">${esc(rec.profile.goal).slice(0, 20)}</span>${rec.plan.phases.map((ph, pi) => `<h2 class="sec" style="font-size:16px;margin:10px 0 8px">${esc(ph.weeks)} · ${esc(ph.focus)}</h2>${ph.tasks.map((t, ti) => taskLineHtml(tasks.find((x) => x.planId === rec.id && x.tid === `${pi}:${ti}`) || { id: `${rec.id}|${pi}:${ti}`, planId: rec.id, tid: `${pi}:${ti}`, title: t, dueDate: phaseDue(rec, pi), estimatedMinutes: 45, done: (S.done[rec.id] || []).includes(`${pi}:${ti}`) }, false)).join('')}`).join('')}</div>`).join('');
+  }
+  bindTaskLines($('#taskList'));
+  watch();
 }
 
 /* ---------- 复盘 ---------- */
 let moodSel = MOODS[1];
+let revRange = { type: 'week', anchor: today() };
+const signedH = (min) => `${min > 0 ? '+' : ''}${(min / 60).toFixed(1)}`;
+const signedP = (p) => p === null ? '上期无数据' : `${p > 0 ? '+' : ''}${Math.round(p)}%`;
+function paintReviewStats() {
+  const dv = dataView();
+  const ctx = buildRangeContext(revRange.type, revRange.anchor);
+  const m = rangeMetrics(ctx, dv);
+  const prevCtx = { ...ctx, start: ctx.previous.start, end: ctx.previous.end, dayCount: rangeDayCount(ctx.previous) };
+  const pm = rangeMetrics(prevCtx, dv);
+  const pv = planVsActual(ctx, dv);
+  const cmp = compareToPrevious(m.effectiveSeconds, pm.effectiveSeconds);
+  const streak = streakDays(dv, today(), S.settings.dailyGoal);
+  const trend = effectiveByDay(dv, addDays(today(), -6), today());
+  const maxSec = Math.max(1, ...trend.map((d) => d.seconds));
+  const bars = trend.map((d, i) => {
+    const h = Math.round(d.seconds / maxSec * 64);
+    const x = 14 + i * 46;
+    return `<rect x="${x}" y="${78 - h}" width="26" height="${Math.max(h, 2)}" rx="4" fill="${d.seconds > 0 ? 'url(#tg)' : 'var(--line)'}"/><text x="${x + 13}" y="92" text-anchor="middle" class="tn">${d.day.slice(5)}</text><text x="${x + 13}" y="${74 - h}" text-anchor="middle" class="tv">${d.seconds ? Math.round(d.seconds / 60) : ''}</text>`;
+  }).join('');
+  const rate = m.taskCompletionRate.ratio;
+  $('#reviewStats').innerHTML = `<div class="card pad rv in">
+    <div class="spread wrapline"><div><span class="klabel">STATS</span><h2 class="sec" style="font-size:18px">专注与任务统计</h2></div>
+      <div class="row wrapline">
+        <div class="tabs" style="margin:0">${['day', 'week', 'month'].map((t) => `<button data-r="${t}" class="${revRange.type === t ? 'on' : ''}">${t === 'day' ? '按日' : t === 'week' ? '按周' : '按月'}</button>`).join('')}</div>
+        <button class="btn ghost sm" data-nav="-1">上一期</button><span class="tag t">${formatRangeLabel(ctx)}</span><button class="btn ghost sm" data-nav="1">下一期</button><button class="btn ghost sm" data-nav="0">今天</button>
+        <button class="btn sm" id="revCsv">导出复盘 CSV</button>
+      </div></div>
+    <div class="grid g5 kpis" style="margin-top:14px">
+      <div class="card kpi"><span>总有效专注</span><b>${(m.effectiveSeconds / 3600).toFixed(1)} 小时</b><i>${Math.round(m.effectiveSeconds / 60)} 分钟 · 单轮≥5分钟才计入</i></div>
+      <div class="card kpi"><span>中断次数</span><b>${m.interruptionCount} 次</b><i>放弃与中断都不计有效时长</i></div>
+      <div class="card kpi"><span>日均有效专注</span><b>${m.dailyAvgMinutes.toFixed(0)} 分钟</b><i>按 ${ctx.dayCount} 天平均</i></div>
+      <div class="card kpi"><span>连续达标</span><b>${streak === null ? '—' : streak + ' 天'}</b><i>日目标 ${S.settings.dailyGoal} 分钟</i></div>
+      <div class="card kpi"><span>任务完成率</span><b>${rate === null ? '暂无任务' : Math.round(rate * 100) + '%'}</b><i>${m.taskCompletionRate.numerator}/${m.taskCompletionRate.denominator} · 按截止日归属</i></div>
+    </div>
+    <div class="grid g2" style="margin-top:12px">
+      <div class="card kpi wide"><span>计划 vs 实际偏差</span><b>${signedH(pv.deltaMinutes)} 小时（${pv.deltaPercent === null ? '无计划' : signedP(pv.deltaPercent)}）</b><i>计划 ${ (pv.plannedMinutes / 60).toFixed(1)}h · 实际 ${(pv.actualMinutes / 60).toFixed(1)}h</i></div>
+      <div class="card kpi wide"><span>较上期增减</span><b>${signedH(cmp.deltaSeconds / 60)} 小时（${signedP(cmp.deltaPercent)}）</b><i>上期 ${(cmp.previousSeconds / 3600).toFixed(1)} 小时</i></div>
+    </div>
+    <div style="margin-top:14px"><span class="klabel">LAST 7 DAYS</span><svg viewBox="0 0 336 100" class="trend"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>${bars}</svg></div>
+  </div>`;
+  $$('#reviewStats [data-r]').forEach((b) => b.onclick = () => { revRange.type = b.dataset.r; paintReviewStats(); });
+  $$('#reviewStats [data-nav]').forEach((b) => b.onclick = () => {
+    const n = Number(b.dataset.nav);
+    if (n === 0) revRange.anchor = today();
+    else if (revRange.type === 'day') revRange.anchor = addDays(revRange.anchor, n);
+    else if (revRange.type === 'week') revRange.anchor = addDays(revRange.anchor, n * 7);
+    else revRange.anchor = addMonths(revRange.anchor, n);
+    paintReviewStats();
+  });
+  $('#revCsv').onclick = () => {
+    const csv = buildReviewCsv(ctx, m, dv);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `星航复盘-${ctx.start}_${ctx.end}.csv`; a.click(); toast('CSV 已导出（Excel 直接打开不乱码）');
+  };
+}
 function paintReview() {
+  paintReviewStats();
   $('#moodRow').innerHTML = MOODS.map((m) => `<button class="${m === moodSel ? 'on' : ''}">${m}</button>`).join('');
   $$('#moodRow button').forEach((b) => b.onclick = () => { moodSel = b.textContent; paintReview(); });
   $('#reviewHist').innerHTML = S.reviews.length ? `<span class="klabel">HISTORY</span><h2 class="sec" style="font-size:19px;margin:6px 0 12px">复盘记录</h2>` + S.reviews.slice().reverse().map((r) => `<div class="card pad rv in" style="margin-bottom:12px"><div class="spread"><b style="font-size:14px">${r.date} · ${esc(r.mood)}</b></div><p class="muted" style="font-size:13.5px;white-space:pre-wrap;margin-top:6px">${esc(r.text)}</p>${r.ai ? `<div class="bubble" style="margin-top:10px;white-space:pre-wrap">${esc(r.ai).slice(0, 400)}</div>` : ''}</div>`).join('') : '';
@@ -381,36 +565,181 @@ function paintExplore() {
 }
 paintExplore();
 
-/* ---------- 番茄钟 ---------- */
-let pomoMin = 25, pomoEnd = 0, pomoLeft = 25 * 60, pomoRun = false, pomoIv = null;
+/* ---------- 专注（时间戳快照引擎：刷新/合盖可恢复） ---------- */
+const TITLE0 = document.title;
 const CIRC = 615.75;
-function pomoPaint() {
-  const m = Math.floor(pomoLeft / 60), s = pomoLeft % 60;
-  $('#pomoTime').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  $('#pomoRing').style.strokeDashoffset = CIRC * (1 - pomoLeft / (pomoMin * 60));
-  $('#pomoState').textContent = pomoRun ? (pomoMin === 5 ? '上浮休息中' : '深潜专注中') : '准备深潜';
+let focusMode = 'pomo', focusIv = null, tickN = 0;
+const modeMinutes = () => focusMode === 'break' ? S.settings.breakMin : focusMode === '50' ? 50 : S.settings.pomoMin;
+function notify(title, body) {
+  if (S.settings.notify && 'Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(title, { body, icon: 'assets/mascot-sm.png' }); return; } catch { /* fallthrough */ }
+  }
+  toast(body);
+}
+function paintFocusModes() {
+  $$('.pomo .mode button').forEach((b) => {
+    const m = b.dataset.m;
+    b.textContent = m === 'pomo' ? `专注 ${S.settings.pomoMin}` : m === 'break' ? `休息 ${S.settings.breakMin}` : '深潜 50';
+    b.classList.toggle('on', m === focusMode);
+  });
+}
+function paintFocusTarget() {
+  const sel = $('#focusTarget'); const cur = sel.value;
+  sel.innerHTML = '<option value="">自由专注（不关联任务）</option>' + allTasks().filter((t) => !t.done).map((t) => `<option value="${t.id}">${esc(t.title).slice(0, 16)} · ${t.dueDate}</option>`).join('');
+  if (cur && [...sel.options].some((o) => o.value === cur)) sel.value = cur;
+}
+function focusPaint() {
+  const now = Date.now(); const s = S.focus.active;
   if (S.pomo.date !== today()) S.pomo = { date: today(), n: 0 };
   $('#pomoCount').textContent = `今日深潜 ${S.pomo.n} 轮`;
+  $('#pomoAbandon').disabled = !s && S.focus.breakUntilMs <= now;
+  if (s) {
+    const left = remainingSeconds(s, now);
+    const m = Math.floor(left / 60), sec = left % 60;
+    $('#pomoTime').textContent = `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    $('#pomoRing').style.strokeDashoffset = CIRC * (1 - left / (s.plannedMinutes * 60));
+    $('#pomoState').textContent = s.pausedAtMs !== null ? '已暂停 · 刷新也不丢' : '深潜专注中';
+    $('#pomoStart').textContent = s.pausedAtMs !== null ? '继续' : '暂停';
+    document.title = `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')} · 星航专注中`;
+  } else if (S.focus.breakUntilMs > now) {
+    const left = remainingBreakSeconds(S.focus.breakUntilMs, now);
+    $('#pomoTime').textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+    $('#pomoRing').style.strokeDashoffset = CIRC * (1 - left / Math.max(1, S.settings.breakMin * 60));
+    $('#pomoState').textContent = '上浮休息中';
+    $('#pomoStart').textContent = '跳过休息';
+    document.title = `休息 ${Math.ceil(left / 60)} 分 · 星航`;
+  } else {
+    const total = modeMinutes() * 60;
+    $('#pomoTime').textContent = `${String(Math.floor(total / 60)).padStart(2, '0')}:00`;
+    $('#pomoRing').style.strokeDashoffset = 0;
+    $('#pomoState').textContent = focusMode === 'break' ? '准备上浮' : '准备深潜';
+    $('#pomoStart').textContent = '开始';
+    document.title = TITLE0;
+  }
 }
-$$('.pomo .mode button').forEach((b) => b.onclick = () => { if (pomoRun) return; $$('.pomo .mode button').forEach((x) => x.classList.toggle('on', x === b)); pomoMin = Number(b.dataset.m); pomoLeft = pomoMin * 60; pomoPaint(); });
+function paintFocusHist() {
+  const dv = dataView();
+  const list = S.focus.sessions.slice(-8).reverse();
+  $('#focusHist').innerHTML = `<span class="klabel">SESSIONS</span><h2 class="sec" style="font-size:18px;margin:6px 0 10px">最近专注会话</h2>` + (list.length ? `<table class="legend sess"><thead><tr><th>结束时间</th><th>实际时长</th><th>结果</th><th>关联对象</th></tr></thead><tbody>${list.map((s) => {
+    const d = new Date(s.endedAt);
+    const label = `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const cls = s.outcome === '完成' ? 'ok' : s.outcome === '放弃' ? 'no' : 'mid';
+    return `<tr><td>${label}</td><td>${Math.round(s.actualSeconds / 60)} 分钟</td><td><span class="oc ${cls}">${s.outcome}</span></td><td>${esc(sessionTargetLabel(s, dv)).slice(0, 24)}</td></tr>`;
+  }).join('')}</tbody></table><p class="muted" style="font-size:12.5px;margin-top:8px">计划与实际时长按开始时间归属自然日；跨零点会话全部计入开始日。放弃/中断不计有效专注。</p>` : '<p class="muted" style="font-size:13.5px">还没有会话记录，开始第一轮深潜吧。</p>');
+}
+function finalizeFocus(endedBy, reason) {
+  const s = S.focus.active; if (!s) return;
+  const now = Date.now();
+  const outcome = endedBy === 'auto' ? '完成' : resolveOutcome({ snapshot: s, nowMs: now, endedBy });
+  const fin = buildFinalSession(s, now, outcome);
+  S.focus.sessions.push(fin); if (S.focus.sessions.length > 400) S.focus.sessions.shift();
+  S.focus.active = null;
+  if (outcome === '完成') {
+    S.pomo.n++; addXp(5); confetti(120);
+    S.focus.breakUntilMs = now + S.settings.breakMin * 60000;
+    notify('深潜完成', `本轮 ${fin.plannedMinutes} 分钟已完成 +5 XP，上浮休息 ${S.settings.breakMin} 分钟`);
+  } else if (outcome === '放弃') toast('已放弃本轮，不计有效专注');
+  else toast(`本轮中断：${reason || '未完成规划时长'}，不计有效专注`);
+  save(); focusPaint(); paintFocusHist();
+}
+function focusCheck() {
+  const now = Date.now();
+  const s = S.focus.active;
+  if (s) {
+    const d = restoreDecision(s, now);
+    if (d.kind === 'finalizeComplete') { finalizeFocus('auto'); toast('离开期间本轮专注已完成，已补记'); return; }
+    if (d.kind === 'interrupt') { finalizeFocus('anomaly', d.reason); return; }
+    S.focus.active = tickSnapshot(s, now);
+    if (remainingSeconds(S.focus.active, now) <= 0) { finalizeFocus('auto'); return; }
+    if (++tickN % 10 === 0) save();
+  } else if (S.focus.breakUntilMs > 0 && S.focus.breakUntilMs <= now) {
+    S.focus.breakUntilMs = 0; save(); notify('休息结束', '上浮结束，继续出发');
+  }
+  focusPaint();
+}
+function focusIvStart() { if (!focusIv) focusIv = setInterval(focusCheck, 500); }
+function focusIvStop() { clearInterval(focusIv); focusIv = null; }
+$$('.pomo .mode button').forEach((b) => b.onclick = () => {
+  if (S.focus.active) { toast('先结束当前专注再切换模式'); return; }
+  focusMode = b.dataset.m; S.focus.breakUntilMs = 0; paintFocusModes(); focusPaint();
+});
 $('#pomoStart').onclick = () => {
-  if (pomoRun) { pomoRun = false; clearInterval(pomoIv); $('#pomoStart').textContent = '继续'; pomoPaint(); return; }
-  pomoRun = true; $('#pomoStart').textContent = '暂停'; pomoEnd = Date.now() + pomoLeft * 1000;
-  pomoIv = setInterval(() => {
-    pomoLeft = Math.max(0, Math.round((pomoEnd - Date.now()) / 1000)); pomoPaint();
-    if (pomoLeft === 0) { clearInterval(pomoIv); pomoRun = false; $('#pomoStart').textContent = '开始';
-      if (pomoMin !== 5) { S.pomo.n++; addXp(5); confetti(120); toast('深潜完成 +5 XP'); } else toast('休息结束，继续出发');
-      pomoLeft = pomoMin * 60; pomoPaint(); }
-  }, 300);
-  pomoPaint();
+  const now = Date.now(); const s = S.focus.active;
+  if (s) {
+    S.focus.active = s.pausedAtMs !== null ? resumeSnapshot(s, now) : pauseSnapshot(s, now);
+    save(); focusPaint(); return;
+  }
+  if (S.focus.breakUntilMs > now) { S.focus.breakUntilMs = 0; save(); focusPaint(); return; }
+  if (focusMode === 'break') {
+    S.focus.breakUntilMs = now + S.settings.breakMin * 60000; save(); focusIvStart(); focusPaint(); toast('上浮休息开始'); return;
+  }
+  const tv = $('#focusTarget').value;
+  const task = allTasks().find((t) => t.id === tv);
+  S.focus.active = createSnapshot({ id: uid(), taskId: tv || null, goalId: task ? task.planId : null, plannedMinutes: modeMinutes(), nowMs: now });
+  save(); focusIvStart(); focusPaint();
 };
-$('#pomoReset').onclick = () => { clearInterval(pomoIv); pomoRun = false; pomoLeft = pomoMin * 60; $('#pomoStart').textContent = '开始'; pomoPaint(); };
-pomoPaint();
+$('#pomoAbandon').onclick = () => {
+  if (S.focus.active) finalizeFocus('abandon');
+  else { S.focus.breakUntilMs = 0; save(); focusPaint(); }
+};
+$('#pomoReset').onclick = () => {
+  if (S.focus.active) { finalizeFocus('abandon'); return; }
+  S.focus.breakUntilMs = 0; save(); focusPaint();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { focusCheck(); save(); } });
+addEventListener('pagehide', () => save());
+function paintFocusAll() { paintFocusModes(); paintFocusTarget(); focusPaint(); paintFocusHist(); }
+/* 启动恢复：刷新/合盖回来按快照决策继续或补记 */
+(function bootFocus() {
+  const s = S.focus.active;
+  if (s) {
+    const d = restoreDecision(s, Date.now());
+    if (d.kind === 'finalizeComplete') { finalizeFocus('auto'); toast('离开期间本轮专注已完成，已补记'); }
+    else if (d.kind === 'interrupt') finalizeFocus('anomaly', d.reason);
+  }
+  if (S.focus.active || S.focus.breakUntilMs > Date.now()) focusIvStart();
+  focusPaint();
+})();
 
 /* ---------- 设置 / 数据 ---------- */
 function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.add('on'); }
 $('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.remove('on'); };
-$('#setBtn').onclick = () => modal(`<span class="klabel">DATA & SETTINGS</span><h2 class="sec" style="font-size:20px;margin:6px 0 14px">数据与设置</h2><div class="row"><button class="btn sm" id="mExport">导出 JSON</button><button class="btn ghost sm" id="mImport">导入 JSON</button><button class="btn ghost sm" id="mClear" style="color:var(--rose)">清空本机数据</button></div><p class="muted" style="font-size:13px;margin-top:14px">所有数据仅存于本机浏览器 localStorage，不上传服务器。换电脑请用导出/导入迁移。</p>`);
+$('#setBtn').onclick = () => {
+  const st = S.settings;
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  modal(`<span class="klabel">SETTINGS</span><h2 class="sec" style="font-size:20px;margin:6px 0 14px">专注与目标设置</h2>
+  <div class="setform">
+    <div class="field"><label>番茄时长（1–180 分钟）</label><input id="sPomo" type="number" min="1" max="180" value="${st.pomoMin}"></div>
+    <div class="field"><label>休息时长（1–60 分钟）</label><input id="sBreak" type="number" min="1" max="60" value="${st.breakMin}"></div>
+    <div class="field"><label>每日目标（0–1440 分钟）</label><input id="sGoal" type="number" min="0" max="1440" value="${st.dailyGoal}"></div>
+    <div class="field"><label>每日必要留白（0–1440 分钟）</label><input id="sBuffer" type="number" min="0" max="1440" value="${st.buffer}"></div>
+  </div>
+  <div class="field" style="margin-top:12px"><label class="ckline"><input id="sNotify" type="checkbox" ${st.notify ? 'checked' : ''}> 完成/休息结束时发送浏览器通知</label>
+  <div class="hint">权限状态：${perm === 'granted' ? '已授权' : perm === 'denied' ? '已被拒绝（将改用页内提示）' : perm === 'unsupported' ? '浏览器不支持（将改用页内提示）' : '未请求（保存时申请）'}</div></div>
+  <div class="row" style="margin-top:14px"><button class="btn sm" id="mSetSave">保存设置</button></div>
+  <p class="muted" style="font-size:12.5px;margin-top:10px">修改番茄/休息时长不会打断进行中的会话；留白变化会立即重算时间分配环图的未分配扇区；每日目标用于复盘「连续达标」。</p>
+  <div class="hrline"></div>
+  <span class="klabel">DATA</span><h2 class="sec" style="font-size:18px;margin:6px 0 12px">数据管理</h2>
+  <div class="row"><button class="btn sm" id="mExport">导出 JSON</button><button class="btn ghost sm" id="mImport">导入 JSON</button><button class="btn ghost sm" id="mClear" style="color:var(--rose)">清空本机数据</button></div>
+  <p class="muted" style="font-size:13px;margin-top:14px">所有数据仅存于本机浏览器 localStorage，不上传服务器。换电脑请用导出/导入迁移。</p>`);
+  $('#mSetSave').onclick = async () => {
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.trunc(Number(v) || 0)));
+    S.settings = {
+      pomoMin: clamp($('#sPomo').value, 1, 180) || 25,
+      breakMin: clamp($('#sBreak').value, 1, 60) || 5,
+      dailyGoal: clamp($('#sGoal').value, 0, 1440),
+      buffer: clamp($('#sBuffer').value, 0, 1440),
+      notify: $('#sNotify').checked
+    };
+    if (S.settings.notify && 'Notification' in window && Notification.permission === 'default') {
+      const p = await Notification.requestPermission();
+      if (p !== 'granted') toast('未授权通知，将改用页内提示');
+    }
+    save(); $('#modal').classList.remove('on');
+    paintFocusModes(); focusPaint(); paintAlloc(); paintReviewStats();
+    toast('设置已保存');
+  };
+};
 document.addEventListener('click', (e) => {
   if (e.target.id === 'mExport') doExport();
   if (e.target.id === 'mImport') $('#importFile').click();

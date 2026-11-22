@@ -154,17 +154,20 @@
   <section class="view" id="v-tasks">
     <div class="spread rv">
       <div><span class="klabel">CHECK IN</span><h2 class="sec">任务打卡 · 学习能量</h2></div>
-      <select id="taskPlanSel" class="tag" style="padding:8px 14px;background:var(--card);border:1px solid var(--line2);border-radius:12px"></select>
+      <div class="row wrapline"><div class="tabs" id="taskViewToggle" style="margin:0"></div>
+      <select id="taskPlanSel" class="tag" style="padding:8px 14px;background:var(--card);border:1px solid var(--line2);border-radius:12px"></select></div>
     </div>
     <div class="card pad rv ringwrap" style="margin-top:16px" id="energyCard"></div>
+    <div class="rv" style="margin-top:18px" id="allocCard"></div>
     <div class="rv" style="margin-top:18px" id="taskList"></div>
   </section>
 
   <!-- ===== 复盘 ===== -->
   <section class="view" id="v-review">
     <div class="spread rv">
-      <div><span class="klabel">WEEKLY REVIEW</span><h2 class="sec">每周复盘</h2><p class="muted" style="font-size:13.5px">记录本周状态与得失，桂小星给你下一周的调整建议。</p></div>
+      <div><span class="klabel">WEEKLY REVIEW</span><h2 class="sec">复盘 · 统计与反思</h2><p class="muted" style="font-size:13.5px">硬数字统计 + 状态记录，桂小星给你下一周的调整建议。</p></div>
     </div>
+    <div class="rv" style="margin-top:16px" id="reviewStats"></div>
     <div class="grid g2 rv" style="margin-top:16px">
       <div class="card pad">
         <div class="field"><label>本周状态</label><div class="mood" id="moodRow"></div></div>
@@ -193,10 +196,11 @@
   <!-- ===== 专注 ===== -->
   <section class="view" id="v-focus">
     <div class="spread rv">
-      <div><span class="klabel">DEEP FOCUS</span><h2 class="sec">专注番茄钟</h2><p class="muted" style="font-size:13.5px">25 分钟深潜 + 5 分钟上浮，完成一轮 +5 XP。桂小星陪你呼吸。</p></div>
+      <div><span class="klabel">DEEP FOCUS</span><h2 class="sec">专注番茄钟</h2><p class="muted" style="font-size:13.5px">时间戳计时：刷新、合盖回来继续走；放弃不计有效时长。完成一轮 +5 XP，桂小星陪你呼吸。</p></div>
     </div>
     <div class="card pomo rv" style="margin-top:16px">
-      <div class="mode tabs" style="margin:0"><button data-m="25" class="on">专注 25</button><button data-m="5">休息 5</button><button data-m="50">深潜 50</button></div>
+      <div class="mode tabs" style="margin:0"><button data-m="pomo" class="on">专注 25</button><button data-m="break">休息 5</button><button data-m="50">深潜 50</button></div>
+      <div class="row" style="justify-content:center;margin-top:12px"><select id="focusTarget" class="tag" style="padding:8px 14px;background:var(--card);border:1px solid var(--line2);border-radius:12px;max-width:340px"></select></div>
       <div class="ring">
         <svg width="220" height="220"><circle cx="110" cy="110" r="98" stroke="var(--line)" stroke-width="10" fill="none"/><circle id="pomoRing" cx="110" cy="110" r="98" stroke="url(#pgrad)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="615.75" stroke-dashoffset="0"/><defs><linearGradient id="pgrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs></svg>
         <div class="val"><div><b id="pomoTime">25:00</b><span id="pomoState">准备深潜</span></div></div>
@@ -204,10 +208,12 @@
       <img class="mascot" src="assets/mascot-sm.png" alt="桂小星陪你专注">
       <div class="row">
         <button class="btn" id="pomoStart">开始</button>
+        <button class="btn ghost" id="pomoAbandon" style="color:var(--rose)">放弃本轮</button>
         <button class="btn ghost" id="pomoReset">重置</button>
       </div>
       <span class="tag a" id="pomoCount">今日深潜 0 轮</span>
     </div>
+    <div class="rv" style="margin-top:16px" id="focusHist"></div>
   </section>
 </main>
 
