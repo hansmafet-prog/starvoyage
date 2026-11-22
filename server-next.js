@@ -134,7 +134,15 @@ function serveStatic(req, res, urlPath) {
   fs.stat(file, (error, stats) => {
     if (error || !stats.isFile()) return json(res, 404, { error: 'not found' });
     const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Length': stats.size, 'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    // html/css/js 走协商缓存：每次校验 ETag，未变 304、变了立即取新，避免发布后浏览器拿旧缓存
+    const revalidate = ext === '.html' || ext === '.css' || ext === '.js';
+    const cache = revalidate ? 'no-cache' : 'public, max-age=3600';
+    const etag = `"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': cache });
+      return res.end();
+    }
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Length': stats.size, ETag: etag, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' });
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
   });
