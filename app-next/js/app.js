@@ -2,6 +2,7 @@
 import { INTRO_LINES, QUICK_ASKS, DIRECTIONS, ROADMAP, CALENDAR, WEEK_TEMPLATE, MOODS } from './data.js';
 import { extractCourses } from '/shared/course-parser.js';
 import { generatePlan } from '/shared/planner.js';
+import { Cloud } from './cloud.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -11,10 +12,11 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ---------- 状态 ---------- */
 const KEY = 'xinghang_v1';
-const def = () => ({ plans: [], done: {}, xp: 0, streak: 0, lastCheck: '', reviews: [], chats: [], pomo: { date: today(), n: 0 }, theme: 'dark', introSeen: false });
+const def = () => ({ plans: [], done: {}, xp: 0, streak: 0, lastCheck: '', reviews: [], chats: [], schedules: [], pomo: { date: today(), n: 0 }, theme: 'dark', introSeen: false });
 let S = load();
+let cloud;
 function load() { try { return { ...def(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return def(); } }
-function save() { localStorage.setItem(KEY, JSON.stringify(S)); paintXp(); }
+function save() { localStorage.setItem(KEY, JSON.stringify(S)); paintXp(); if (cloud) cloud.scheduleSave(); }
 function paintXp() { $('#xpChip').textContent = `Lv.${Math.floor(S.xp / 100) + 1} · ${S.xp} XP`; }
 
 /* ---------- 提示 / 彩带 / 星野 ---------- */
@@ -408,9 +410,15 @@ $('#pomoReset').onclick = () => { clearInterval(pomoIv); pomoRun = false; pomoLe
 pomoPaint();
 
 /* ---------- 设置 / 数据 ---------- */
-function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.add('on'); }
-$('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.remove('on'); };
-$('#setBtn').onclick = () => modal(`<span class="klabel">DATA & SETTINGS</span><h2 class="sec" style="font-size:20px;margin:6px 0 14px">数据与设置</h2><div class="row"><button class="btn sm" id="mExport">导出 JSON</button><button class="btn ghost sm" id="mImport">导入 JSON</button><button class="btn ghost sm" id="mClear" style="color:var(--rose)">清空本机数据</button></div><p class="muted" style="font-size:13px;margin-top:14px">所有数据仅存于本机浏览器 localStorage，不上传服务器。换电脑请用导出/导入迁移。</p>`);
+function closeModal() { $('#modal').classList.remove('on'); }
+function modal(html) {
+  $('#modalBox').innerHTML = `<button class="modal-close" type="button" aria-label="关闭">×</button>${html}`;
+  $('#modal').classList.add('on');
+  $('.modal-close').onclick = closeModal;
+}
+$('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+$('#setBtn').onclick = () => modal(`<span class="klabel">DATA & SETTINGS</span><h2 class="sec" style="font-size:20px;margin:6px 0 14px">数据与设置</h2><div class="row"><button class="btn sm" id="mExport">导出 JSON</button><button class="btn ghost sm" id="mImport">导入 JSON</button><button class="btn ghost sm" id="mClear" style="color:var(--rose)">清空本机数据</button></div><p class="muted" style="font-size:13px;margin-top:14px">未登录时数据保存在本机，登录后自动同步到服务器。你也可以随时导出 JSON 备份。</p>`);
 document.addEventListener('click', (e) => {
   if (e.target.id === 'mExport') doExport();
   if (e.target.id === 'mImport') $('#importFile').click();
@@ -421,6 +429,134 @@ $('#exportBtn').onclick = doExport;
 $('#importBtn').onclick = () => $('#importFile').click();
 $('#importFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { S = { ...def(), ...JSON.parse(await f.text()) }; save(); location.reload(); } catch { toast('文件格式不对'); } };
 $('#aboutBtn').onclick = () => modal(`<span class="klabel">ABOUT</span><h2 class="sec" style="font-size:20px;margin:6px 0 12px">关于星航 StarVoyage</h2><p class="muted" style="font-size:13.5px;white-space:pre-wrap">桂林电子科技大学「你还爱我对不队」参赛作品 · 华为开发者大赛桂电站智能体创新赛。\n\n技术栈：华为云 Flexus 云服务器（广州）· OpenAI 兼容大模型 API 直连（SSE 流式，模型可配置）· 原生 HTML/CSS/JS 零依赖前端 · 本地规则引擎离线兜底。\n\n吉祥物：桂小星（桂花天线 + 星轨徽章）。\n校徽版权归桂林电子科技大学所有，仅用于本校学生参赛展示。\n\nMade by 周政</p>`);
+
+let authMode = 'login';
+let noticeData = null;
+let noticeCategory = '全部';
+
+function paintUser(user) {
+  $('#authBtn').hidden = Boolean(user);
+  $('#userBtn').hidden = !user;
+  if (user) $('#userInitial').textContent = (user.displayName || user.username).slice(0, 1).toUpperCase();
+}
+
+function openAuth(mode = 'login') {
+  authMode = mode;
+  const register = authMode === 'register';
+  modal(`<span class="klabel">STARVOYAGE ACCOUNT</span><h2 class="sec" style="font-size:22px;margin:6px 0 14px">${register ? '创建星航账号' : '登录星航'}</h2><p class="muted" style="font-size:13px">登录后，规划、打卡、复盘、聊天和课表会同步到服务器，换设备也能继续。</p><form id="authForm" class="auth-form"><div class="field"><label for="authUsername">账号</label><input id="authUsername" name="username" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" placeholder="3–32 位字母、数字或下划线" required></div>${register ? '<div class="field"><label for="authDisplayName">昵称（可选）</label><input id="authDisplayName" name="displayName" maxlength="24" placeholder="用于头像和个人中心"></div>' : ''}<div class="field"><label for="authPassword">密码</label><input id="authPassword" name="password" type="password" autocomplete="${register ? 'new-password' : 'current-password'}" minlength="8" maxlength="128" placeholder="至少 8 位" required></div><div id="authError" class="form-error" role="alert"></div><button class="btn" id="authSubmit" type="submit">${register ? '注册并登录' : '登录并同步'}</button></form><button class="btn ghost" id="authSwitch" style="width:100%;margin-top:10px">${register ? '已有账号？返回登录' : '没有账号？立即注册'}</button>`);
+  $('#authSwitch').onclick = () => openAuth(register ? 'login' : 'register');
+  $('#authForm').onsubmit = async (event) => {
+    event.preventDefault();
+    const button = $('#authSubmit');
+    button.disabled = true;
+    $('#authError').textContent = '';
+    try {
+      await cloud.authenticate(authMode, { username: $('#authUsername').value.trim(), password: $('#authPassword').value, displayName: $('#authDisplayName')?.value.trim() });
+      $('#modal').classList.remove('on');
+      toast('登录成功，数据已同步');
+    } catch (error) {
+      $('#authError').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+function useSchedule(schedule) {
+  $('#fCourses').value = schedule.courses.join('、');
+  closeModal();
+  go('plan');
+  toast(`已填入 ${schedule.courses.length} 门课程，请核对后生成规划`);
+}
+
+function showSchedule(scheduleId) {
+  const schedule = S.schedules.find((item) => item.id === scheduleId);
+  if (!schedule) { toast('课表不存在或已删除'); return; }
+  const entries = Array.isArray(schedule.entries) ? schedule.entries : [];
+  const metadata = Object.entries(schedule.metadata || {}).filter(([key]) => !['学号', '姓名'].includes(key));
+  modal(`<span class="klabel">MY SCHEDULE</span><h2 class="sec" style="font-size:21px;margin:6px 36px 4px 0">${esc(schedule.fileName)}</h2><p class="muted" style="font-size:12px">${schedule.courses.length} 门课程 · ${entries.length} 条上课安排</p><div class="profile-meta">${metadata.map(([key, value]) => `<span class="tag">${esc(key)} · ${esc(value)}</span>`).join('')}</div><div class="schedule-detail">${entries.map((entry) => `<article class="schedule-entry"><div class="spread"><b>${esc(entry.name)}</b><span class="tag t">${esc(entry.day || '星期未识别')} · ${esc(entry.time || '节次未识别')}</span></div><small>${esc(entry.weeks)} · 课程代码 ${esc(entry.code)}</small><small>${esc(entry.location || '地点未标注')}${entry.teacher ? ` · ${esc(entry.teacher)}` : ''}</small></article>`).join('') || '<p class="muted">没有可显示的上课安排。</p>'}</div><div class="row" style="margin-top:16px"><button class="btn" id="scheduleUse">用于智能规划</button><button class="btn ghost" id="scheduleBack">返回个人中心</button></div>`);
+  $('#scheduleUse').onclick = () => useSchedule(schedule);
+  $('#scheduleBack').onclick = showProfile;
+}
+
+function showProfile() {
+  if (!cloud.user) { openAuth(); return; }
+  const schedules = Array.isArray(S.schedules) ? S.schedules : [];
+  const displayName = cloud.user.displayName || cloud.user.username;
+  modal(`<div class="profile-head"><span class="user-avatar large">${esc(displayName.slice(0, 1).toUpperCase())}</span><div><h2 class="sec" style="font-size:21px;margin:0">${esc(displayName)}</h2><p class="muted" style="margin:4px 0 0">@${esc(cloud.user.username)}</p></div></div><div class="sync-status" id="syncStatus">${esc(cloud.status)}</div><div class="card pad" style="margin-top:16px"><div class="spread"><div><span class="klabel">MY SCHEDULES</span><h3 style="margin:4px 0 0">我的课表</h3></div><button class="btn sm" id="profileUpload">上传 DOCX</button></div><div id="scheduleList">${schedules.length ? schedules.map((schedule) => `<div class="schedule-row"><div><b>${esc(schedule.fileName)}</b><small>${esc(schedule.metadata?.专业 || '专业未识别')} · ${schedule.courses.length} 门课程 · ${schedule.entries?.length || 0} 条安排</small><span class="schedule-date">导入于 ${new Date(schedule.importedAt).toLocaleDateString('zh-CN')}</span></div><div class="schedule-actions"><button class="btn ghost sm" data-schedule-view="${esc(schedule.id)}">查看</button><button class="btn ghost sm" data-schedule-use="${esc(schedule.id)}">用于规划</button><button class="iconbtn" data-schedule-delete="${esc(schedule.id)}" title="删除课表">×</button></div></div>`).join('') : '<p class="muted">还没有课表。上传学校导出的 DOCX 后，课程可用于智能规划。</p>'}</div></div><div class="row" style="margin-top:18px"><button class="btn ghost" id="syncNow">立即同步</button><button class="btn ghost" id="logoutBtn" style="color:var(--rose)">退出登录</button></div>`);
+  $('#profileUpload').onclick = () => $('#docxInput').click();
+  $('#syncNow').onclick = () => cloud.saveNow().then(() => showProfile()).catch((error) => toast(error.message));
+  $('#logoutBtn').onclick = async () => {
+    try { await cloud.logout(); closeModal(); toast('已退出登录'); }
+    catch (error) { toast(`退出失败：${error.message}`); }
+  };
+  $$('[data-schedule-view]').forEach((button) => { button.onclick = () => showSchedule(button.dataset.scheduleView); });
+  $$('[data-schedule-use]').forEach((button) => { button.onclick = () => { const schedule = schedules.find((item) => item.id === button.dataset.scheduleUse); if (schedule) useSchedule(schedule); }; });
+  $$('[data-schedule-delete]').forEach((button) => {
+    button.onclick = async () => {
+      if (!confirm('确定从本机和云端删除这份课表吗？')) return;
+      S.schedules = schedules.filter((item) => item.id !== button.dataset.scheduleDelete);
+      save();
+      try { await cloud.saveNow(); showProfile(); toast('课表已删除'); }
+      catch (error) { toast(`云端删除失败：${error.message}`); }
+    };
+  });
+}
+
+function renderNotices() {
+  const categories = ['全部', '竞赛', '就业', '学术', '教务', '通知'];
+  const items = (noticeData?.items || []).filter((item) => noticeCategory === '全部' || item.category === noticeCategory);
+  modal(`<div class="spread"><div><span class="klabel">GUET NOTICE</span><h2 class="sec" style="font-size:22px;margin:4px 0 0">学校通知</h2></div><button class="btn ghost sm" id="noticeRefresh">刷新</button></div><p class="muted" style="font-size:12px;margin-top:8px">来源：桂林电子科技大学官网${noticeData?.updatedAt ? ` · ${new Date(noticeData.updatedAt).toLocaleString('zh-CN')}` : ''}</p><div class="notice-tabs">${categories.map((category) => `<button class="${category === noticeCategory ? 'on' : ''}" data-category="${category}">${category}</button>`).join('')}</div><div class="notice-list">${items.length ? items.map((item) => `<article class="notice-item"><div class="notice-meta"><span class="tag t">${esc(item.category)}</span><span>${esc(item.date || '日期待确认')} · ${esc(item.source)}</span></div><h3>${esc(item.title)}</h3><p>${esc(item.summary)}</p><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">查看原通知 →</a></article>`).join('') : `<p class="muted" style="padding:24px 0;text-align:center">${esc(noticeData?.error || '该分类暂时没有通知')}</p>`}</div>${noticeData?.stale && noticeData?.error ? `<p class="form-error">${esc(noticeData.error)}</p>` : ''}`);
+  $('#noticeRefresh').onclick = () => openNotices(true);
+  $$('.notice-tabs button').forEach((button) => { button.onclick = () => { noticeCategory = button.dataset.category; renderNotices(); }; });
+}
+
+async function openNotices(force = false) {
+  modal('<span class="klabel">GUET NOTICE</span><h2 class="sec" style="font-size:22px">正在读取学校官网通知…</h2><p class="muted">只读取公开页面，不需要学校账号。</p>');
+  try {
+    noticeData = await cloud.notices(force);
+    renderNotices();
+  } catch (error) {
+    modal(`<h2 class="sec" style="font-size:22px">通知暂时不可用</h2><p class="form-error">${esc(error.message)}</p><button class="btn" id="noticeRetry">重试</button>`);
+    $('#noticeRetry').onclick = () => openNotices(true);
+  }
+}
+
+$('#authBtn').onclick = () => openAuth();
+$('#userBtn').onclick = showProfile;
+$('#noticeBtn').onclick = () => openNotices();
+$('#docxPlanBtn').onclick = () => {
+  if (!cloud.user) { toast('登录后即可上传并同步课表'); openAuth(); return; }
+  $('#docxInput').click();
+};
+$('#docxInput').onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  toast('正在解析课表，请稍候…');
+  try {
+    const schedule = await cloud.importDocx(file);
+
+    $('#fCourses').value = schedule.courses.join('、');
+    save();
+    showProfile();
+    toast(`已导入 ${schedule.courses.length} 门课程并同步`);
+  } catch (error) {
+    toast(error.message);
+  }
+};
+
+cloud = new Cloud({
+  getState: () => S,
+  replaceState: (state) => {
+    S = { ...def(), ...state };
+    localStorage.setItem(KEY, JSON.stringify(S));
+    paintXp(); paintHome(); paintPlanList(); paintTasks(); paintReview();
+  },
+  onUser: paintUser,
+  onStatus: (status) => { const element = $('#syncStatus'); if (element) element.textContent = status; }
+});
+cloud.init();
 
 /* ---------- 启动 ---------- */
 paintXp(); paintHome(); paintPlanList(); paintReview(); watch();

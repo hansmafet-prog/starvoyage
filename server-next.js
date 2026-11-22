@@ -4,6 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generatePlan } from './src/planner.js';
 import { loadEnvironment } from './src/server/env.js';
+import { parseDocxSchedule } from './src/server/docx-parser.js';
+import { createUser, verifyUser, createSession, getUserBySession, deleteSession, getUserState, saveUserState } from './src/server/user-store.js';
+import { getNotices } from './src/server/notices.js';
 
 loadEnvironment();
 const PROJECT_ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -20,13 +23,14 @@ const maasBase = () => (process.env.MAAS_BASE_URL || 'https://api.modelarts-maas
 const maasModel = () => process.env.MAAS_MODEL || 'qwen-plus';
 const SYSTEM_CHAT = '你是「桂小星」，桂林电子科技大学学业生涯导航助手星航的AI顾问。面向中国大学生（尤其桂电），回答保研/考研/就业/考公/出国/竞赛/证书/学习方法/转专业等问题。要求：中文、具体可执行、分点清晰、结合大一到大四时间线；不虚构学校政策与数据，政策类提醒以学校官方通知为准；语气温暖鼓励、简洁不啰嗦；适当用**加粗**与- 分点。';
 const SYSTEM_PLAN = '你是大学生学业规划引擎。根据用户profile（courses课程、goal目标、grade年级、weeklyHours每周小时、performance薄弱点）输出纯JSON（不要Markdown代码块、不要解释），结构：{"analysis":"一段150字内现状与目标差距分析","priorities":[{"name":"课程名","reason":"理由","action":"具体动作","weeklyHours":数字}],"phases":[{"weeks":"第1-4周","focus":"阶段主题","tasks":["任务1","任务2","任务3"]}恰好3个阶段],"weekly_template":{"monday":"...","tuesday":"...","wednesday":"...","thursday":"...","friday":"...","saturday":"...","sunday":"..."},"risks":["风险提醒1","风险提醒2"]}。priorities 3-4项且weeklyHours总和不超过weeklyHours；tasks每阶段3-4条、可执行、含检查点；不虚构成绩与政策。';
+const authAttempts = new Map();
 
-function readBody(req) {
+function readBody(req, limit = 6e6) {
   return new Promise((resolve, reject) => {
     let body = '';
     req.on('data', (chunk) => {
       body += chunk;
-      if (body.length > 2e6) {
+      if (body.length > limit) {
         reject(new Error('body too large'));
         req.destroy();
       }
@@ -38,10 +42,75 @@ function readBody(req) {
   });
 }
 
-function json(res, code, obj) {
+function readRawBody(req, limit = 8 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error('file too large'));
+        req.destroy();
+      } else chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function json(res, code, obj, headers = {}) {
   const body = JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
   res.end(body);
+}
+
+function cookies(req) {
+  return Object.fromEntries(String(req.headers.cookie || '').split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
+    const index = part.indexOf('=');
+    return [decodeURIComponent(part.slice(0, index)), decodeURIComponent(part.slice(index + 1))];
+  }));
+}
+
+function sessionToken(req) {
+  return cookies(req).xh_session || '';
+}
+
+function sessionCookie(req, token, maxAge) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === 'true';
+  return `xh_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+}
+
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+}
+
+function authUser(req) {
+  return getUserBySession(sessionToken(req));
+}
+
+function requireUser(req, res) {
+  const user = authUser(req);
+  if (!user) json(res, 401, { error: '请先登录' });
+  if (user && !sameOrigin(req)) {
+    json(res, 403, { error: '请求来源无效' });
+    return null;
+  }
+  return user;
+}
+
+function allowAuthAttempt(req) {
+  const key = req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const current = authAttempts.get(key) || { count: 0, resetAt: now + 10 * 60 * 1000 };
+  if (current.resetAt <= now) {
+    current.count = 0;
+    current.resetAt = now + 10 * 60 * 1000;
+  }
+  current.count += 1;
+  authAttempts.set(key, current);
+  return current.count <= 30;
 }
 
 async function maasFetch(messages, { stream = false, timeout = 60000, maxTokens = 2400 } = {}) {
@@ -126,6 +195,47 @@ async function handlePlan(req, res) {
   }
 }
 
+async function handleRegister(req, res) {
+  if (!sameOrigin(req)) return json(res, 403, { error: '请求来源无效' });
+  if (!allowAuthAttempt(req)) return json(res, 429, { error: '尝试次数过多，请稍后再试' });
+  const body = await readBody(req);
+  try {
+    const user = createUser(body);
+    const session = createSession(user.id);
+    return json(res, 201, { user }, { 'Set-Cookie': sessionCookie(req, session.token, 7 * 24 * 60 * 60) });
+  } catch (error) {
+    return json(res, 400, { error: error.message });
+  }
+}
+
+async function handleLogin(req, res) {
+  if (!sameOrigin(req)) return json(res, 403, { error: '请求来源无效' });
+  if (!allowAuthAttempt(req)) return json(res, 429, { error: '尝试次数过多，请稍后再试' });
+  const body = await readBody(req);
+  const user = verifyUser(body.username, body.password);
+  if (!user) return json(res, 401, { error: '账号或密码不正确' });
+  const session = createSession(user.id);
+  return json(res, 200, { user }, { 'Set-Cookie': sessionCookie(req, session.token, 7 * 24 * 60 * 60) });
+}
+
+async function handleScheduleImport(req, res, user) {
+  const buffer = await readRawBody(req);
+  if (!buffer.length) return json(res, 400, { error: '没有收到课表文件' });
+  try {
+    const parsed = parseDocxSchedule(buffer);
+    if (!parsed.courses.length) return json(res, 422, { error: '未识别到课程，请确认这是学校导出的学生课表，或改为手动粘贴' });
+    let fileName = 'schedule.docx';
+    try { fileName = decodeURIComponent(req.headers['x-file-name'] || fileName).slice(0, 120); } catch {}
+    const schedule = { id: `sch-${Date.now().toString(36)}`, fileName, importedAt: new Date().toISOString(), ...parsed };
+    const current = getUserState(user.id).state;
+    const schedules = [schedule, ...(Array.isArray(current.schedules) ? current.schedules : [])].slice(0, 6);
+    saveUserState(user.id, { ...current, schedules });
+    return json(res, 200, { schedule });
+  } catch (error) {
+    return json(res, 400, { error: `课表解析失败：${error.message}` });
+  }
+}
+
 function serveStatic(req, res, urlPath) {
   const rel = decodeURIComponent(urlPath.split('?')[0]);
   const pathname = rel === '/' || rel === '' ? '/index.html' : rel;
@@ -134,7 +244,6 @@ function serveStatic(req, res, urlPath) {
   fs.stat(file, (error, stats) => {
     if (error || !stats.isFile()) return json(res, 404, { error: 'not found' });
     const ext = path.extname(file).toLowerCase();
-    // html/css/js 走协商缓存：每次校验 ETag，未变 304、变了立即取新，避免发布后浏览器拿旧缓存
     const revalidate = ext === '.html' || ext === '.css' || ext === '.js';
     const cache = revalidate ? 'no-cache' : 'public, max-age=3600';
     const etag = `"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
@@ -151,7 +260,32 @@ function serveStatic(req, res, urlPath) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/api/health' && req.method === 'GET') return json(res, 200, { maas: maasReady(), configured: maasReady(), model: maasReady() ? maasModel() : null });
+    if (url.pathname === '/api/health' && req.method === 'GET') return json(res, 200, { maas: maasReady(), configured: maasReady(), model: maasReady() ? maasModel() : null, accounts: true, notices: true });
+    if (url.pathname === '/api/auth/register' && req.method === 'POST') return await handleRegister(req, res);
+    if (url.pathname === '/api/auth/login' && req.method === 'POST') return await handleLogin(req, res);
+    if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+      if (!sameOrigin(req)) return json(res, 403, { error: '请求来源无效' });
+      deleteSession(sessionToken(req));
+      return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+    }
+    if (url.pathname === '/api/auth/me' && req.method === 'GET') return json(res, 200, { user: authUser(req) });
+    if (url.pathname === '/api/user/state' && req.method === 'GET') {
+      const user = requireUser(req, res);
+      if (!user) return;
+      return json(res, 200, getUserState(user.id));
+    }
+    if (url.pathname === '/api/user/state' && req.method === 'PUT') {
+      const user = requireUser(req, res);
+      if (!user) return;
+      const body = await readBody(req);
+      return json(res, 200, saveUserState(user.id, body.state));
+    }
+    if (url.pathname === '/api/user/schedule/import' && req.method === 'POST') {
+      const user = requireUser(req, res);
+      if (!user) return;
+      return await handleScheduleImport(req, res, user);
+    }
+    if (url.pathname === '/api/notices' && req.method === 'GET') return json(res, 200, await getNotices(url.searchParams.get('refresh') === '1'));
     if (url.pathname === '/api/chat' && req.method === 'POST') return await handleChat(req, res);
     if (url.pathname === '/api/plan' && req.method === 'POST') return await handlePlan(req, res);
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method not allowed' });
