@@ -1,6 +1,6 @@
 {
   "name": "starvoyage-academic-navigator",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "星航 StarVoyage · 桂林电子科技大学学业生涯智能导航（OpenAI 兼容大模型直连 + 本地规则兜底）",
@@ -9,7 +9,7 @@
     "start": "node server-next.js",
     "dev:v3": "node server.js",
     "test": "node --experimental-test-module-mocks --test tests/*.test.js",
-    "check": "node --check src/app.js && node --check src/api.js && node --check src/storage.js && node --check src/gamification.js && node --check src/plan-normalizer.js && node --check src/course-parser.js && node --check src/planner.js && node --check src/sample-data.js && node --check src/server/env.js && node --check src/server/model-provider.js && node --check src/server/planner-service.js && node --check server.js && node --check server-next.js && node --check src/server/docx-parser.js && node --check src/server/user-store.js && node --check src/server/notices.js && node --check scripts/create-admin.js && node --check app-next/js/app.js && node --check app-next/js/cloud.js && node --check app-next/js/data.js"
+    "check": "node --check src/app.js && node --check src/api.js && node --check src/storage.js && node --check src/gamification.js && node --check src/plan-normalizer.js && node --check src/course-parser.js && node --check src/planner.js && node --check src/sample-data.js && node --check src/server/env.js && node --check src/server/model-provider.js && node --check src/server/planner-service.js && node --check server.js && node --check server-next.js && node --check src/server/docx-parser.js && node --check src/server/user-store.js && node --check src/server/notices.js && node --check scripts/create-admin.js && node --check app-next/js/app.js && node --check app-next/js/cloud.js && node --check app-next/js/data.js && node --check src/dates.js && node --check src/focus.js && node --check src/stats.js"
   },
   "engines": {
     "node": ">=22.3.0"

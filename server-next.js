@@ -16,7 +16,10 @@ const HOST = process.env.HOST || '0.0.0.0';
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const SHARED_FILES = {
   '/shared/planner.js': path.join(PROJECT_ROOT, 'src', 'planner.js'),
-  '/shared/course-parser.js': path.join(PROJECT_ROOT, 'src', 'course-parser.js')
+  '/shared/course-parser.js': path.join(PROJECT_ROOT, 'src', 'course-parser.js'),
+  '/shared/dates.js': path.join(PROJECT_ROOT, 'src', 'dates.js'),
+  '/shared/focus.js': path.join(PROJECT_ROOT, 'src', 'focus.js'),
+  '/shared/stats.js': path.join(PROJECT_ROOT, 'src', 'stats.js')
 };
 const maasReady = () => typeof process.env.MAAS_API_KEY === 'string' && process.env.MAAS_API_KEY.trim().length > 0;
 const maasBase = () => (process.env.MAAS_BASE_URL || 'https://api.modelarts-maas.com/v2').replace(/\/+$/, '');
