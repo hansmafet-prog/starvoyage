@@ -32,7 +32,7 @@ function normalizeUsername(value) {
 }
 
 function publicUser(user) {
-  return user && !user.disabled ? { id: user.id, username: user.username, displayName: user.displayName, role: user.role || 'user', createdAt: user.createdAt, updatedAt: user.updatedAt } : null;
+  return user && !user.disabled ? { id: user.id, username: user.username, displayName: user.displayName, role: user.role || 'user', avatar: user.avatar || '', createdAt: user.createdAt, updatedAt: user.updatedAt } : null;
 }
 
 function userFile(id) {
@@ -232,4 +232,22 @@ export function deleteUser(actorId, targetId) {
   deleteUserSessions(user.id);
   fs.rmSync(userFile(user.id), { force: true });
   return { ok: true };
+}
+export function updateUserProfile(userId, { displayName, avatar }) {
+  ensureFiles();
+  const user = readUser(userId);
+  if (displayName !== undefined) {
+    const normalized = String(displayName || '').trim();
+    if (!normalized || normalized.length > 24) throw new Error('昵称需为 1–24 个字符');
+    user.displayName = normalized;
+  }
+  if (avatar !== undefined) {
+    if (typeof avatar !== 'string') throw new Error('头像格式无效');
+    if (avatar && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar)) throw new Error('头像仅支持 PNG、JPEG 或 WebP');
+    if (avatar.length > 450000) throw new Error('头像图片不能超过 300KB');
+    user.avatar = avatar;
+  }
+  user.updatedAt = new Date().toISOString();
+  writeJson(userFile(user.id), user);
+  return publicUser(user);
 }

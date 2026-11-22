@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { generatePlan } from './src/planner.js';
 import { loadEnvironment } from './src/server/env.js';
 import { parseDocxSchedule } from './src/server/docx-parser.js';
-import { createUser, verifyUser, createSession, getUserBySession, deleteSession, getUserState, saveUserState, listUsers, setUserDisabled, setUserRole, deleteUser } from './src/server/user-store.js';
+import { createUser, verifyUser, createSession, getUserBySession, deleteSession, getUserState, saveUserState, listUsers, setUserDisabled, setUserRole, deleteUser, updateUserProfile } from './src/server/user-store.js';
 import { getNotices } from './src/server/notices.js';
 
 loadEnvironment();
@@ -306,6 +306,13 @@ const server = http.createServer(async (req, res) => {
       const user = requireUser(req, res);
       if (!user) return;
       return await handleScheduleImport(req, res, user);
+    }
+    if (url.pathname === '/api/user/profile' && req.method === 'PATCH') {
+      const user = requireUser(req, res);
+      if (!user) return;
+      const body = await readBody(req);
+      try { return json(res, 200, { user: updateUserProfile(user.id, body) }); }
+      catch (error) { return json(res, 400, { error: error.message }); }
     }
     if (url.pathname === '/api/admin/users' && req.method === 'GET') {
       const admin = requireAdmin(req, res);
