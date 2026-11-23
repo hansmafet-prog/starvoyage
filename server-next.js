@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { generatePlan } from './src/planner.js';
 import { loadEnvironment } from './src/server/env.js';
 import { parseDocxSchedule } from './src/server/docx-parser.js';
+import { parsePdfSchedule } from './src/server/pdf-parser.js';
 import { createUser, verifyUser, createSession, getUserBySession, deleteSession, getUserState, saveUserState, listUsers, setUserDisabled, setUserRole, deleteUser, updateUserProfile } from './src/server/user-store.js';
 import { getNotices } from './src/server/notices.js';
 
@@ -45,7 +46,7 @@ function readBody(req, limit = 6e6) {
   });
 }
 
-function readRawBody(req, limit = 8 * 1024 * 1024) {
+function readRawBody(req, limit = 15 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -235,10 +236,11 @@ async function handleScheduleImport(req, res, user) {
   const buffer = await readRawBody(req);
   if (!buffer.length) return json(res, 400, { error: '没有收到课表文件' });
   try {
-    const parsed = parseDocxSchedule(buffer);
-    if (!parsed.courses.length) return json(res, 422, { error: '未识别到课程，请确认这是学校导出的学生课表，或改为手动粘贴' });
     let fileName = 'schedule.docx';
     try { fileName = decodeURIComponent(req.headers['x-file-name'] || fileName).slice(0, 120); } catch {}
+    const isPdf = /\.pdf$/i.test(fileName) || buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+    const parsed = isPdf ? await parsePdfSchedule(buffer) : parseDocxSchedule(buffer);
+    if (!parsed.courses.length) return json(res, 422, { error: '未识别到课程，请确认这是学校导出的文字版课表，或改为手动粘贴' });
     const schedule = { id: `sch-${Date.now().toString(36)}`, fileName, importedAt: new Date().toISOString(), ...parsed };
     const current = getUserState(user.id).state;
     const schedules = [schedule, ...(Array.isArray(current.schedules) ? current.schedules : [])].slice(0, 6);

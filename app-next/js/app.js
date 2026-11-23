@@ -861,9 +861,9 @@ function showProfile(tab = 'profile') {
   const tabs = [['profile', '资料设置'], ['schedules', '我的课表'], ['settings', '账号与数据']];
   let content = '';
   if (tab === 'profile') {
-    content = `<div class="profile-edit"><div class="avatar-edit">${avatarMarkup(user, 'xlarge')}<div class="row"><button class="btn ghost sm" id="avatarChoose">更换头像</button><button class="btn ghost sm" id="avatarRemove" ${user.avatar ? '' : 'hidden'}>移除</button></div><small>支持 PNG / JPEG / WebP，不超过 300KB</small></div><div class="profile-fields"><div class="field"><label for="profileName">昵称</label><input id="profileName" maxlength="24" value="${esc(user.displayName || user.username)}"><div class="hint">昵称会同步到其他设备，账号 ${esc(user.username)} 不可修改</div></div><button class="btn" id="profileSave">保存资料</button></div></div>${profileStats()}`;
+    content = `<div class="profile-edit"><div class="avatar-edit">${avatarMarkup(user, 'xlarge')}<div class="row"><button class="btn ghost sm" id="avatarChoose">更换头像</button><button class="btn ghost sm" id="avatarRemove" ${user.avatar ? '' : 'hidden'}>移除</button></div><small>原图最大 10MB，自动压缩为 WebP</small></div><div class="profile-fields"><div class="field"><label for="profileName">昵称</label><input id="profileName" maxlength="24" value="${esc(user.displayName || user.username)}"><div class="hint">昵称会同步到其他设备，账号 ${esc(user.username)} 不可修改</div></div><button class="btn" id="profileSave">保存资料</button></div></div>${profileStats()}`;
   } else if (tab === 'schedules') {
-    content = `<div class="spread"><div><span class="klabel">MY SCHEDULES</span><h3 style="margin:4px 0 0">我的课表</h3></div><button class="btn sm" id="profileUpload">上传 DOCX</button></div><div id="scheduleList">${schedules.length ? schedules.map((schedule) => `<div class="schedule-row"><div><b>${esc(schedule.fileName)}</b><small>${esc(schedule.metadata?.专业 || '专业未识别')} · ${schedule.courses.length} 门课程 · ${schedule.entries?.length || 0} 条安排</small><span class="schedule-date">导入于 ${new Date(schedule.importedAt).toLocaleDateString('zh-CN')}</span></div><div class="schedule-actions"><button class="btn ghost sm" data-schedule-view="${esc(schedule.id)}">查看</button><button class="btn ghost sm" data-schedule-use="${esc(schedule.id)}">用于规划</button><button class="iconbtn" data-schedule-delete="${esc(schedule.id)}" title="删除课表">×</button></div></div>`).join('') : '<p class="muted">还没有课表。上传学校导出的 DOCX 后，课程可用于智能规划。</p>'}</div>`;
+    content = `<div class="spread"><div><span class="klabel">MY SCHEDULES</span><h3 style="margin:4px 0 0">我的课表</h3></div><button class="btn sm" id="profileUpload">上传课表</button></div><div id="scheduleList">${schedules.length ? schedules.map((schedule) => `<div class="schedule-row"><div><b>${esc(schedule.fileName)}</b><small>${esc(schedule.metadata?.专业 || '专业未识别')} · ${schedule.courses.length} 门课程 · ${schedule.entries?.length || 0} 条安排</small><span class="schedule-date">导入于 ${new Date(schedule.importedAt).toLocaleDateString('zh-CN')}</span></div><div class="schedule-actions"><button class="btn ghost sm" data-schedule-view="${esc(schedule.id)}">查看</button><button class="btn ghost sm" data-schedule-use="${esc(schedule.id)}">用于规划</button><button class="iconbtn" data-schedule-delete="${esc(schedule.id)}" title="删除课表">×</button></div></div>`).join('') : '<p class="muted">还没有课表。上传学校导出的 DOCX 后，课程可用于智能规划。</p>'}</div>`;
   } else {
     content = `${profileStats()}<div class="settings-list"><button class="btn ghost" id="syncNow">立即同步到云端</button><button class="btn ghost" id="profileExport">导出我的数据</button>${user.role === 'admin' ? '<button class="btn ghost" id="adminUsersBtn">用户管理</button>' : ''}<button class="btn ghost danger" id="logoutBtn">退出当前账号</button></div><div class="bubble" style="margin-top:14px">账号创建于 ${new Date(user.createdAt).toLocaleDateString('zh-CN')}。退出登录不会删除本机或云端数据。</div>`;
   }
@@ -989,22 +989,48 @@ $('#docxInput').onchange = async (event) => {
   }
 };
 
+function readImageData(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('头像读取失败'));
+    reader.readAsDataURL(file);
+  });
+}
+function loadImage(source) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('头像图片解析失败'));
+    image.src = source;
+  });
+}
+async function compressAvatar(file) {
+  const image = await loadImage(await readImageData(file));
+  const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  return canvas.toDataURL('image/webp', 0.86);
+}
 $('#avatarInput').onchange = async (event) => {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { toast('头像仅支持 PNG、JPEG 或 WebP'); return; }
-  if (file.size > 300 * 1024) { toast('头像图片不能超过 300KB'); return; }
+  if (file.size > 10 * 1024 * 1024) { toast('头像原图不能超过 10MB'); return; }
   try {
-    const avatar = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error('头像读取失败'));
-      reader.readAsDataURL(file);
-    });
+    const avatar = await compressAvatar(file);
+    if (avatar.length > 3000000) throw new Error('压缩后头像仍过大，请更换图片');
     await cloud.updateProfile({ avatar });
     showProfile('profile');
-    toast('头像已更新并同步');
+    toast('头像已压缩并同步');
   } catch (error) {
     toast(error.message);
   }
