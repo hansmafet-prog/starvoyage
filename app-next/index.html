@@ -40,15 +40,20 @@
       <svg viewBox="0 0 48 48" fill="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="48" y2="48"><stop stop-color="#2dd4bf"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#fbbf24"/></linearGradient></defs><circle cx="24" cy="24" r="20" stroke="url(#lg)" stroke-width="2.5" stroke-dasharray="4 5"/><path d="M24 10l3.4 8.6L36 22l-8.6 3.4L24 34l-3.4-8.6L12 22l8.6-3.4z" fill="url(#lg)"/><circle cx="38" cy="12" r="3" fill="#fbbf24"/></svg>
       <div><span class="nm">星航</span><span class="en">STARVOYAGE</span></div>
     </div>
-    <nav id="nav">
+    <nav id="nav" aria-label="主导航">
       <button data-v="home" class="on">首页</button>
       <button data-v="chat">AI顾问</button>
       <button data-v="plan">智能规划</button>
-      <button data-v="road">路线图</button>
-      <button data-v="tasks">打卡</button>
-      <button data-v="review">复盘</button>
-      <button data-v="explore">方向探索</button>
-      <button data-v="focus">专注</button>
+      <button data-v="tasks">学习打卡</button>
+      <div class="nav-more">
+        <button id="navMoreBtn" class="nav-more-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="navMoreMenu">更多</button>
+        <div id="navMoreMenu" class="nav-more-menu" role="menu" hidden>
+          <button data-v="road" role="menuitem">成长路线</button>
+          <button data-v="review" role="menuitem">每周复盘</button>
+          <button data-v="explore" role="menuitem">方向探索</button>
+          <button data-v="focus" role="menuitem">专注</button>
+        </div>
+      </div>
     </nav>
     <div class="hact">
       <span class="xpchip" id="xpChip">Lv.1 · 0 XP</span>

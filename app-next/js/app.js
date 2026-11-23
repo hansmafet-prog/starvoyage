@@ -106,9 +106,18 @@ if (!S.introSeen) playIntro(); else $('#intro').classList.add('bye');
 $('#replayIntro').onclick = () => { scrollTo({ top: 0 }); playIntro(); };
 
 /* ---------- 路由 / 主题 ---------- */
+const moreViews = ['road', 'review', 'explore', 'focus'];
+function closeMore(returnFocus = false) {
+  const menu = $('#navMoreMenu');
+  menu.hidden = true;
+  $('#navMoreBtn').setAttribute('aria-expanded', 'false');
+  if (returnFocus) $('#navMoreBtn').focus();
+}
 function go(v) {
-  $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  $$('#nav button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  $('#navMoreBtn').classList.toggle('on', moreViews.includes(v));
   $$('.view').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
+  closeMore();
   scrollTo({ top: 0, behavior: 'smooth' }); watch();
   if (v === 'home') paintHome();
   if (v === 'tasks') paintTasks();
@@ -117,7 +126,31 @@ function go(v) {
   if (v === 'focus') paintFocusAll();
   if (v === 'chat') setTimeout(() => $('#chatInput').focus(), 300);
 }
-$$('#nav button').forEach((b) => b.onclick = () => go(b.dataset.v));
+$$('#nav button[data-v]').forEach((b) => b.onclick = () => go(b.dataset.v));
+$('#navMoreBtn').onclick = (event) => {
+  event.stopPropagation();
+  const menu = $('#navMoreMenu');
+  const opening = menu.hidden;
+  menu.hidden = !opening;
+  $('#navMoreBtn').setAttribute('aria-expanded', String(opening));
+  if (opening) menu.querySelector('button')?.focus();
+};
+document.addEventListener('click', (event) => { if (!event.target.closest('.nav-more')) closeMore(); });
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMore(true);
+  if (event.key === 'ArrowDown' && event.target.closest('.nav-more')) {
+    event.preventDefault();
+    const items = [...$('#navMoreMenu').querySelectorAll('button')];
+    const index = items.indexOf(document.activeElement);
+    items[(index + 1 + items.length) % items.length]?.focus();
+  }
+  if (event.key === 'ArrowUp' && event.target.closest('.nav-more')) {
+    event.preventDefault();
+    const items = [...$('#navMoreMenu').querySelectorAll('button')];
+    const index = items.indexOf(document.activeElement);
+    items[(index - 1 + items.length) % items.length]?.focus();
+  }
+});
 $$('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 function setTheme(t) { document.documentElement.dataset.theme = t; S.theme = t; save(); }
 setTheme(S.theme || 'dark');
