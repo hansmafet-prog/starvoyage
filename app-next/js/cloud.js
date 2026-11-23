@@ -93,8 +93,8 @@ export class Cloud {
 
   async importDocx(file) {
     if (!this.user) throw new Error('请先登录后上传课表');
-    if (!file.name.toLowerCase().endsWith('.docx')) throw new Error('请选择 .docx 格式的课表文件');
-    if (file.size > 8 * 1024 * 1024) throw new Error('DOCX 文件不能超过 8MB');
+    if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 DOCX 或 PDF 格式的课表文件');
+    if (file.size > 15 * 1024 * 1024) throw new Error('课表文件不能超过 15MB');
     await this.saveNow();
     const buffer = await file.arrayBuffer();
     const result = await this.request('/api/user/schedule/import', { method: 'POST', body: buffer, fileName: file.name });

@@ -244,7 +244,7 @@ export function updateUserProfile(userId, { displayName, avatar }) {
   if (avatar !== undefined) {
     if (typeof avatar !== 'string') throw new Error('头像格式无效');
     if (avatar && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar)) throw new Error('头像仅支持 PNG、JPEG 或 WebP');
-    if (avatar.length > 450000) throw new Error('头像图片不能超过 300KB');
+    if (avatar.length > 3000000) throw new Error('压缩后的头像数据不能超过 2MB');
     user.avatar = avatar;
   }
   user.updatedAt = new Date().toISOString();

@@ -6,6 +6,7 @@ COPY server-next.js ./
 COPY app-next ./app-next
 COPY src ./src
 COPY scripts ./scripts
+COPY vendor ./vendor
 RUN addgroup -S app && adduser -S app -G app && mkdir -p /var/lib/zhiya && chown -R app:app /app /var/lib/zhiya
 USER app
 VOLUME ["/var/lib/zhiya"]
