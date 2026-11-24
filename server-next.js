@@ -187,14 +187,28 @@ function validModelPlan(plan) {
   return Boolean(plan && typeof plan === 'object' && !Array.isArray(plan) && Array.isArray(plan.priorities) && plan.priorities.length > 0 && Array.isArray(plan.phases) && plan.phases.length >= 3 && plan.phases.every((phase) => phase && typeof phase === 'object' && Array.isArray(phase.tasks) && phase.tasks.length > 0 && phase.tasks.every((task) => typeof task === 'string' && task.trim())));
 }
 
+function refinePlanLocally(previousPlan, feedback) {
+  const plan = JSON.parse(JSON.stringify(previousPlan));
+  const note = String(feedback || '').trim().slice(0, 160);
+  if (typeof plan.analysis === 'string') plan.analysis = `${plan.analysis}\n\n根据你的补充“${note}”，已保留原航线并加入调整检查点。`;
+  if (plan.phases?.[0]?.tasks) {
+    plan.phases[0].tasks.push(`根据反馈调整：${note}（本周检查一次可执行性）`);
+  }
+  if (Array.isArray(plan.risks) && !plan.risks.includes('需定期核对调整意见是否真正改善执行效果。')) plan.risks.push('需定期核对调整意见是否真正改善执行效果。');
+  return plan;
+}
+
 async function handlePlan(req, res) {
-  const { profile, engine } = await readBody(req);
+  const { profile, engine, feedback, previousPlan } = await readBody(req);
   if (!profile || typeof profile.courses !== 'string' || !profile.courses.trim() || typeof profile.goal !== 'string' || !profile.goal.trim()) return json(res, 400, { error: 'profile invalid' });
   const safe = { courses: profile.courses.slice(0, 8000), goal: profile.goal.slice(0, 500), grade: String(profile.grade || '').slice(0, 20), weeklyHours: Number(profile.weeklyHours) || 12, performance: String(profile.performance || '').slice(0, 2000) };
-  const base = generatePlan(safe);
-  if (engine === 'rule' || !maasReady()) return json(res, 200, { plan: base, meta: { engine: 'rule', fallback: engine !== 'rule', message: '当前为本地规则生成' } });
+  const refining = typeof feedback === 'string' && feedback.trim().length > 0;
+  if (refining && !validModelPlan(previousPlan)) return json(res, 400, { error: '缺少可调整的有效航线' });
+  const base = refining ? refinePlanLocally(previousPlan, feedback) : generatePlan(safe);
+  if (engine === 'rule' || !maasReady()) return json(res, 200, { plan: base, meta: { engine: 'rule', fallback: engine !== 'rule', message: refining ? 'AI 暂不可用，已根据你的反馈补充本地调整检查点' : '当前为本地规则生成' } });
   try {
-    const upstream = await maasFetch([{ role: 'system', content: SYSTEM_PLAN }, { role: 'user', content: JSON.stringify(safe) }], { stream: false, timeout: 60000, maxTokens: 2600 });
+    const prompt = refining ? { profile: safe, currentPlan: previousPlan, feedback: feedback.trim().slice(0, 1200), instruction: '请综合原始信息、当前航线和用户的新要求，输出完整修订版 JSON。保持原有有效内容、三个阶段、优先课程、每周模板和风险提醒，直接回应反馈，不要只给建议。' } : safe;
+    const upstream = await maasFetch([{ role: 'system', content: SYSTEM_PLAN }, { role: 'user', content: JSON.stringify(prompt) }], { stream: false, timeout: 60000, maxTokens: refining ? 3000 : 2600 });
     const data = await upstream.json();
     let content = data?.choices?.[0]?.message?.content || '';
     content = content.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
@@ -203,9 +217,9 @@ async function handlePlan(req, res) {
     if (start >= 0 && end > start) content = content.slice(start, end + 1);
     const plan = JSON.parse(content);
     if (!validModelPlan(plan)) throw new Error('bad plan');
-    return json(res, 200, { plan, meta: { engine: 'maas', model: maasModel(), fallback: false, message: `当前由大模型 ${maasModel()} 生成` } });
+    return json(res, 200, { plan, meta: { engine: 'maas', model: maasModel(), fallback: false, message: refining ? `已根据你的反馈继续完善航线 · ${maasModel()}` : `当前由大模型 ${maasModel()} 生成` } });
   } catch {
-    return json(res, 200, { plan: base, meta: { engine: 'rule', fallback: true, message: 'AI 暂不可用，已用本地规则生成' } });
+    return json(res, 200, { plan: base, meta: { engine: 'rule', fallback: true, message: refining ? 'AI 暂不可用，已根据你的反馈补充本地调整检查点' : 'AI 暂不可用，已用本地规则生成' } });
   }
 }
 

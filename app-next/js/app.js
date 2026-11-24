@@ -358,10 +358,80 @@ function renderPlan(rec) {
     <span class="klabel">WEEKLY TEMPLATE</span><h2 class="sec" style="font-size:19px;margin:14px 0 12px">一周节奏模板</h2>
     <div class="weekgrid">${days.map((d, i) => `<div class="d"><b>${dn[i]}</b>${esc(p.weekly_template[d] || WEEK_TEMPLATE[d])}</div>`).join('')}</div>
     ${p.risks.length ? `<span class="klabel">RISKS</span><h2 class="sec" style="font-size:19px;margin:16px 0 10px">风险提醒</h2>${p.risks.map((r) => `<div class="risk">${esc(r)}</div>`).join('')}` : ''}
+    <section class="plan-feedback noprint" id="planFeedback">
+      <img class="mascot" src="assets/mascot-sm.png" alt="桂小星">
+      <div class="feedback-main">
+        <span class="klabel">KEEP IMPROVING</span>
+        <h3>你觉得计划如何？是否还要继续调整？</h3>
+        ${rec.satisfied ? `<div class="satisfied-state"><b>太好了，这份航线就正式启航了！</b><p>接下来按自己的节奏行动就好，也可以随时回来继续优化。</p></div>` : `<p>告诉桂小星哪里不合适，它会综合当前航线和你的新要求继续完善。</p>${rec.refinements?.length ? `<div class="revision-note">已根据 ${rec.refinements.length} 次反馈持续完善</div>` : ''}<textarea id="planFeedbackInput" rows="3" placeholder="例如：周三实验课太多，把高数练习移到周末；增加四级听力；减少每周总时长…"></textarea><div class="feedback-actions"><button class="btn" id="planRefine">让桂小星继续完善</button><button class="btn ghost" id="planSatisfied">我很满意</button></div><div id="planFeedbackStatus" aria-live="polite"></div>`}
+      </div>
+    </section>
   </div>`;
   $('#planPrint').onclick = () => window.print();
   $('#planToTasks').onclick = () => { $('#taskPlanSel').value = rec.id; go('tasks'); };
+  bindPlanFeedback(rec);
   watch();
+}
+function bindPlanFeedback(rec) {
+  $('#planSatisfied')?.addEventListener('click', () => {
+    rec.satisfied = true;
+    save();
+    renderPlan(rec);
+    confetti(120);
+    toast('已确认航线，接下来就按节奏行动吧');
+  });
+  const button = $('#planRefine');
+  if (!button) return;
+  button.onclick = async () => {
+    const input = $('#planFeedbackInput');
+    const status = $('#planFeedbackStatus');
+    const feedback = input.value.trim();
+    if (!feedback) { status.textContent = '先写下想调整的内容，桂小星才能继续完善。'; input.focus(); return; }
+    button.disabled = true;
+    input.disabled = true;
+    $('#planSatisfied').disabled = true;
+    status.textContent = '桂小星正在综合分析当前航线和你的新要求…';
+    try {
+      const response = await fetch('api/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: rec.profile, previousPlan: rec.plan, feedback, engine: rec.meta.engine === 'rule' ? 'rule' : 'maas' })
+      });
+      if (!response.ok) throw new Error('refine failed');
+      const result = await response.json();
+      if (!result.plan) throw new Error('empty plan');
+      const normalized = normalizePlan(result.plan);
+      if (!usablePlan(normalized)) throw new Error('invalid plan');
+      const current = S.plans.find((item) => item.id === rec.id);
+      if (!current) throw new Error('plan not found');
+      const completedTitles = new Set();
+      current.plan.phases.forEach((phase, phaseIndex) => phase.tasks.forEach((task, taskIndex) => {
+        if ((S.done[current.id] || []).includes(`${phaseIndex}:${taskIndex}`)) completedTitles.add(task);
+      }));
+      current.plan = normalized;
+      current.meta = result.meta || current.meta;
+      current.refinements = [...(current.refinements || []), { feedback, at: new Date().toISOString() }];
+      current.satisfied = false;
+      const completed = [];
+      current.plan.phases.forEach((phase, phaseIndex) => phase.tasks.forEach((task, taskIndex) => {
+        if (completedTitles.has(task)) completed.push(`${phaseIndex}:${taskIndex}`);
+      }));
+      S.done[current.id] = completed;
+      save();
+      renderPlan(current);
+      paintPlanList();
+      confetti(60);
+      toast(result.meta?.message || '航线已根据反馈继续完善');
+      document.querySelector('#planFeedback')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch {
+      status.textContent = '暂时无法完善航线，请稍后再试。';
+      toast('调整失败，请稍后重试');
+    } finally {
+      button.disabled = false;
+      input.disabled = false;
+      $('#planSatisfied').disabled = false;
+    }
+  };
 }
 function paintPlanList() {
   $('#planList').innerHTML = S.plans.length ? S.plans.map((r) => `<div class="taskline"><div class="tt"><b style="font-size:13.5px">${esc(r.profile.goal).slice(0, 26)}</b><div class="dim" style="font-size:11.5px">${r.created} · ${r.meta.engine === 'rule' ? '规则' : 'AI'} · ${r.plan.phases.reduce((a, p) => a + p.tasks.length, 0)}任务</div></div><button class="btn ghost sm" data-load="${r.id}">打开</button><button class="iconbtn" data-del="${r.id}" title="删除">×</button></div>`).join('') : '<p class="muted" style="font-size:13.5px">还没有规划，左侧生成第一条航线。</p>';
