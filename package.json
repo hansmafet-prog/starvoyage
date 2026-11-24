@@ -1,6 +1,6 @@
 {
   "name": "starvoyage-academic-navigator",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "type": "module",
   "description": "星航 StarVoyage · 桂林电子科技大学学业生涯智能导航（OpenAI 兼容大模型直连 + 本地规则兜底）",
