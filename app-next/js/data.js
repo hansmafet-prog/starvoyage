@@ -100,17 +100,17 @@ export const ROADMAP = {
   ]
 };
 
-// 赛事 · 证书 · 考试指南数据（链接均为各赛事官方网站/报名入口，已核实）
+// 赛事资料整理日期：2026-11-26。时间窗口和入口供参考，以当年官方及学校通知为准。
 // 字段契约（数组顺序即展示顺序，共 20 条）：
-//   mo        时间窗口文本（必填，≤40，如「4月」「8-10月」「全年」，非日期）
+//   mo        时间窗口文本（经验性月份，不表示当年已公布日期）
 //   name      名称（必填，≤40）
 //   category  分类（必填，竞赛/证书/考试；缺失或非法归「其他」）
 //   level     级别（必填，国家级/国际级/省部级/校级；缺失或非法归「级别待定」）
 //   desc      简介（选填，≤120，空则不渲染）
-//   official  官网 URL（必填，http/https 绝对地址，≤2048）
-//   signup    报名 URL（必填，http/https 绝对地址，≤2048；可与 official 相同）
+//   official  官网或官方通知 URL（必填，http/https 绝对地址，≤2048）
+//   signup    报名或报名通知 URL（可与 official 相同，不代表直达报名系统）
 //   pkg       竞赛资料 [{ label, url }]（选填，≤8 条，label ≤40）
-//   tutorial  推荐教程 [{ label, url }]（选填，≤8 条，label ≤40）
+//   tutorial  教程或备赛搜索 [{ label, url }]（选填，≤8 条，label ≤40）
 export const CALENDAR = [
   { mo: '4月', name: '蓝桥杯省赛', category: '竞赛', level: '国家级', desc: '软件/电子/视觉/AI 赛道；省赛 4 月，国赛 5–6 月；在线报名。',
     official: 'https://dasai.lanqiao.cn', signup: 'https://dasai.lanqiao.cn',
@@ -120,9 +120,9 @@ export const CALENDAR = [
     official: 'https://www.tiaozhanbei.net', signup: 'https://www.tiaozhanbei.net',
     pkg: [{ label: '挑战杯官网通知公告', url: 'https://www.tiaozhanbei.net' }],
     tutorial: [{ label: '挑战杯官网-参赛指南/项目库', url: 'https://www.tiaozhanbei.net/focus' }, { label: 'B站 挑战杯备赛', url: 'https://search.bilibili.com/all?keyword=挑战杯备赛' }] },
-  { mo: '8-10月', name: '中国国际大学生创新大赛(互联网+)', category: '竞赛', level: '国家级', desc: '原互联网+大赛；2026 报名 8 月 10 日起；校赛→省赛→国赛，可做产业赛道企业命题。',
+  { mo: '8-10月', name: '中国国际大学生创新大赛(互联网+)', category: '竞赛', level: '国家级', desc: '原互联网+大赛；通常下半年报名，具体时间以当年通知为准；校赛→省赛→国赛，可做产业赛道企业命题。',
     official: 'https://cy.ncss.cn', signup: 'https://cy.ncss.cn',
-    pkg: [{ label: '教育部 2026 年通知', url: 'https://hudong.moe.gov.cn/srcsite/A08/s5672/202607/t20260731_1445670.html' }],
+    pkg: [{ label: '教育部赛事通知（请核对当年安排）', url: 'https://hudong.moe.gov.cn/srcsite/A08/s5672/202607/t20260731_1445670.html' }],
     tutorial: [{ label: '全国大学生创业服务网-资料下载', url: 'https://cy.ncss.cn' }, { label: 'B站 互联网+备赛', url: 'https://search.bilibili.com/all?keyword=互联网+创新创业大赛备赛' }] },
   { mo: '9月', name: '全国大学生数学建模竞赛(国赛)', category: '竞赛', level: '国家级', desc: '高教社杯，3 人组队 72 小时；报名通过中国知网竞赛管理系统。',
     official: 'https://www.mcm.edu.cn', signup: 'https://cumcm.cnki.net',
@@ -152,11 +152,11 @@ export const CALENDAR = [
     official: 'https://gplt.pintia.cn', signup: 'https://gplt.pintia.cn',
     pkg: [{ label: '天梯赛官网-规程与通知', url: 'https://gplt.pintia.cn' }],
     tutorial: [{ label: 'PTA 题库练习', url: 'https://pintia.cn' }, { label: 'B站 天梯赛备赛', url: 'https://search.bilibili.com/all?keyword=团体程序设计天梯赛' }] },
-  { mo: '3-5月', name: '大学生创新创业训练计划(大创)', category: '竞赛', level: '省部级', desc: '创新/创业训练、创业实践三类；校荐立项，3–5 月申报，中期/结题检查。',
+  { mo: '3-5月', name: '大学生创新创业训练计划(大创)', category: '其他', level: '省部级', desc: '创新/创业训练、创业实践三类；校荐立项，3–5 月申报，中期/结题检查。',
     official: 'https://cy.ncss.cn', signup: 'https://cy.ncss.cn',
     pkg: [{ label: '全国大学生创业服务网-大创', url: 'https://cy.ncss.cn' }],
     tutorial: [{ label: '大创申报指南', url: 'https://cy.ncss.cn' }, { label: 'B站 大创申报', url: 'https://search.bilibili.com/all?keyword=大学生创新创业训练计划大创' }] },
-  { mo: '6/12月', name: '四六级 CET', category: '考试', level: '校级', desc: '笔试 6 月、12 月；口试 5 月、11 月；报名以学校通知为准。',
+  { mo: '6/12月', name: '四六级 CET', category: '考试', level: '国家级', desc: '笔试 6 月、12 月；口试 5 月、11 月；报名以学校通知为准。',
     official: 'https://cet.neea.edu.cn', signup: 'https://cet.neea.edu.cn',
     pkg: [{ label: 'CET 官网-通知与准考证', url: 'https://cet.neea.edu.cn' }],
     tutorial: [{ label: 'B站 四六级备考', url: 'https://search.bilibili.com/all?keyword=英语四六级备考' }] },
@@ -180,7 +180,7 @@ export const CALENDAR = [
     official: 'https://yz.chsi.com.cn', signup: 'https://yz.chsi.com.cn',
     pkg: [{ label: '中国研究生招生信息网', url: 'https://yz.chsi.com.cn' }],
     tutorial: [{ label: 'B站 考研复习规划', url: 'https://search.bilibili.com/all?keyword=考研复习规划' }] },
-  { mo: '9月', name: '推免服务(保研)', category: '考试', level: '校级', desc: '9 月推免服务系统开放；夏令营 7–8 月，预推免 9 月。',
+  { mo: '9月', name: '推免服务(保研)', category: '其他', level: '国家级', desc: '9 月推免服务系统开放；夏令营 7–8 月，预推免 9 月。',
     official: 'https://yz.chsi.com.cn/tm/', signup: 'https://yz.chsi.com.cn/tm/',
     pkg: [{ label: '全国推免服务系统', url: 'https://yz.chsi.com.cn/tm/' }],
     tutorial: [{ label: 'B站 保研准备', url: 'https://search.bilibili.com/all?keyword=保研准备' }] },

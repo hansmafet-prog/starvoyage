@@ -659,10 +659,10 @@ const CG_CATEGORIES = ['竞赛', '证书', '考试', '其他'];
 const CG_LEVELS = ['国家级', '国际级', '省部级', '校级'];
 const CG_LEVEL_FALLBACK = '级别待定';
 const CG_LINK_GROUPS = [
-  { key: 'official', label: '官网', kind: 'single' },
-  { key: 'signup', label: '报名', kind: 'single' },
+  { key: 'official', label: '官网 / 官方通知', kind: 'single' },
+  { key: 'signup', label: '报名 / 通知', kind: 'single' },
   { key: 'pkg', label: '竞赛资料', kind: 'list' },
-  { key: 'tutorial', label: '教程', kind: 'list' }
+  { key: 'tutorial', label: '备赛教程与搜索', kind: 'list' }
 ];
 const CG_MAX_LINKS = 8;
 const CG_MAX_SEARCH = 50;
@@ -674,7 +674,7 @@ const CG_ASK_MAX = 200;
 const CG_ASK_PROMPT = (name) => `我想参加「${name}」，请给我一套备赛计划：关键时间节点、资料与教程取舍、每周投入时长和阶段目标。`;
 const CG_DEGRADE = {
   official: '官网信息待补充',
-  signup: '报名入口以官网公告为准',
+  signup: '报名通知以官网公告为准',
   pkg: '暂无竞赛资料',
   tutorial: '暂无推荐教程',
   all: '该赛事暂无线上资料，请以官方通知为准',
@@ -823,7 +823,7 @@ function buildCard(entry) {
   printBox.setAttribute('aria-hidden', 'true');
   const lines = [];
   if (entry.official) lines.push(`官网：${entry.official}`);
-  if (entry.signup) lines.push(`报名：${entry.signup}`);
+    if (entry.signup && entry.signup !== entry.official) lines.push(`报名通知：${entry.signup}`);
   entry.pkg.forEach((l) => lines.push(`资料：${l.label} — ${l.url}`));
   entry.tutorial.forEach((l) => lines.push(`教程：${l.label} — ${l.url}`));
   printBox.textContent = lines.length ? lines.join('\n') : CG_DEGRADE.all;
@@ -915,12 +915,14 @@ function buildDialogContent(entry) {
   if (entry.desc) fragment.appendChild(cgEl('p', 'cg-dialog-desc', entry.desc));
   let total = 0;
   CG_LINK_GROUPS.forEach((group) => {
+    if (group.key === 'signup' && entry.official && entry.official === entry.signup) return;
+    const groupLabel = group.key === 'official' && entry.official === entry.signup ? '官网 / 报名通知' : group.label;
     const section = cgEl('section', 'cg-group');
-    section.appendChild(cgEl('h3', 'cg-gtitle', group.label));
+    section.appendChild(cgEl('h3', 'cg-gtitle', groupLabel));
     const list = cgEl('ul', 'cg-links');
     if (group.kind === 'single') {
       const url = entry[group.key];
-      if (url) { list.appendChild(buildLinkItem(entry, group, group.label, url)); total++; }
+      if (url) { list.appendChild(buildLinkItem(entry, { ...group, label: groupLabel }, groupLabel, url)); total++; }
     } else {
       entry[group.key].forEach((link) => { list.appendChild(buildLinkItem(entry, group, link.label, link.url)); total++; });
     }
