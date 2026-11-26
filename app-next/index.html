@@ -149,13 +149,30 @@
   <!-- ===== 路线图 ===== -->
   <section class="view" id="v-road">
     <div class="spread rv">
-      <div><span class="klabel">STAR MAP</span><h2 class="sec">四年路线图 & 赛事日历</h2><p class="muted" style="font-size:13.5px">五条航线的学期里程碑，配全年赛事证书窗口。</p></div>
+      <div><span class="klabel">STAR MAP</span><h2 class="sec">四年路线图 &amp; 竞赛指南</h2><p class="muted" style="font-size:13.5px">五条航线的学期里程碑，配赛事、证书与考试的官方入口。</p></div>
       <button class="btn ghost sm" id="roadAi">让 AI 个性化这条路线</button>
     </div>
     <div class="tabs rv" id="roadTabs"></div>
     <div class="card pad rv" id="roadBody"></div>
-    <div class="spread rv" style="margin:28px 0 14px"><div><span class="klabel">WINDOW CALENDAR</span><h2 class="sec" style="font-size:20px">赛事 · 证书 · 考试窗口</h2></div></div>
-    <div class="cal rv" id="calGrid"></div>
+    <section class="cg rv" id="cgGuide" aria-labelledby="cgTitle">
+      <div class="cg-headline"><div><span class="klabel">COMPETITION GUIDE</span><h2 class="sec" id="cgTitle">竞赛指南</h2><p class="cg-lead">官网 · 报名通知 · 竞赛资料 · 备赛教程，一赛一卡，按需直达。</p><p class="muted" style="margin-top:8px;font-size:12px">资料整理于 2026-11-26。月份为经验性时间窗口，具体日期、报名条件和入口以当年官方及学校通知为准。</p></div></div>
+      <div class="cg-tools rv">
+        <div class="cg-cats" id="cgCats" role="group" aria-label="按竞赛类别筛选"></div>
+        <div class="cg-searchrow">
+          <label class="cg-search"><span class="cg-slabel">搜索</span><input id="cgSearch" type="search" data-cg-search maxlength="50" aria-label="搜索竞赛名称、简介、资料或教程" placeholder="搜索竞赛名称、简介、资料或教程"></label>
+          <button class="btn ghost sm" id="cgClear" type="button" data-cg-clear>清除筛选</button>
+        </div>
+        <p class="cg-statusbar"><span id="cgCount" role="status" aria-live="polite">当前显示 0 / 共 0 条</span><span id="cgCond"></span></p>
+      </div>
+      <ul class="cg-grid" id="cgGrid" aria-busy="false"></ul>
+      <div class="cg-dialog" id="cgDialog" role="dialog" aria-modal="true" aria-labelledby="cgDialogTitle" hidden>
+        <div class="cg-dialog-mask" data-cg-mask></div>
+        <div class="cg-dialog-panel">
+          <div class="cg-dialog-head"><h2 class="cg-dialog-title" id="cgDialogTitle">竞赛详情</h2><button class="cg-dialog-close" type="button" data-cg-close aria-label="关闭竞赛详情">×</button></div>
+          <div class="cg-dialog-body" id="cgDialogBody"></div>
+        </div>
+      </div>
+    </section>
   </section>
 
   <!-- ===== 打卡 ===== -->

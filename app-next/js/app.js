@@ -114,6 +114,7 @@ function closeMore(returnFocus = false) {
   if (returnFocus) $('#navMoreBtn').focus();
 }
 function go(v) {
+  if (cgState.dialogIndex !== null) closeGuideDialog();
   $$('#nav button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   $('#navMoreBtn').classList.toggle('on', moreViews.includes(v));
   $$('.view').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
@@ -652,16 +653,437 @@ $('#reviewAi').onclick = async () => {
   if (last && !$('#reviewText').value.trim()) { last.ai = acc; save(); paintReview(); }
 };
 
+/* ---------- 竞赛指南 ---------- */
+const CG_CATEGORY_OPTIONS = ['全部', '竞赛', '证书', '考试', '其他'];
+const CG_CATEGORIES = ['竞赛', '证书', '考试', '其他'];
+const CG_LEVELS = ['国家级', '国际级', '省部级', '校级'];
+const CG_LEVEL_FALLBACK = '级别待定';
+const CG_LINK_GROUPS = [
+  { key: 'official', label: '官网 / 官方通知', kind: 'single' },
+  { key: 'signup', label: '报名 / 通知', kind: 'single' },
+  { key: 'pkg', label: '竞赛资料', kind: 'list' },
+  { key: 'tutorial', label: '备赛教程与搜索', kind: 'list' }
+];
+const CG_MAX_LINKS = 8;
+const CG_MAX_SEARCH = 50;
+const CG_MAX_HREF = 2048;
+const CG_MAX_NAME = 40;
+const CG_MAX_DESC = 120;
+const CG_ASK_LABEL = '问问桂小星：怎么备赛';
+const CG_ASK_MAX = 200;
+const CG_ASK_PROMPT = (name) => `我想参加「${name}」，请给我一套备赛计划：关键时间节点、资料与教程取舍、每周投入时长和阶段目标。`;
+const CG_DEGRADE = {
+  official: '官网信息待补充',
+  signup: '报名通知以官网公告为准',
+  pkg: '暂无竞赛资料',
+  tutorial: '暂无推荐教程',
+  all: '该赛事暂无线上资料，请以官方通知为准',
+  empty: '竞赛信息准备中',
+  noResult: '没有符合条件的竞赛，试试清除筛选'
+};
+const cgState = { category: '全部', query: '', dialogIndex: null, dialogTrigger: null, scrollY: 0, inertNodes: [] };
+const cgWarned = new Set();
+let cgGuideEntries = [];
+let cgBound = false;
+function cgWarn(msg) {
+  const text = `[竞赛指南] ${msg}`;
+  if (cgWarned.has(text)) return;
+  cgWarned.add(text);
+  console.warn(text);
+}
+function cgEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function safeText(value, maxLen = CG_MAX_DESC) {
+  if (typeof value !== 'string') return '';
+  const s = value.trim();
+  return maxLen > 0 && s.length > maxLen ? s.slice(0, maxLen) : s;
+}
+function sanitizeAskName(raw) {
+  const name = safeText(raw, CG_MAX_NAME).replace(/\s+/g, ' ');
+  if (!name) { cgWarn('备赛提问缺少竞赛名，已使用兜底名称'); return '未命名赛事'; }
+  return name;
+}
+function buildAdvisorPrompt(name) {
+  let safeName = sanitizeAskName(name);
+  let prompt = CG_ASK_PROMPT(safeName);
+  while (prompt.length > CG_ASK_MAX && safeName.length > 1) {
+    safeName = safeName.slice(0, -1);
+    prompt = CG_ASK_PROMPT(safeName);
+  }
+  return prompt.length > CG_ASK_MAX ? prompt.slice(0, CG_ASK_MAX) : prompt;
+}
+function safeHref(value) {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (!raw || raw === '#' || raw.length > CG_MAX_HREF) return null;
+  if (raw.startsWith('//') || raw.startsWith('/') || raw.startsWith('./') || raw.startsWith('../')) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.href;
+  } catch { return null; }
+}
+function normalizeLink(raw, listName, entryName) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const label = safeText(raw.label, CG_MAX_NAME);
+  const url = safeHref(raw.url);
+  if (!label || !url) { cgWarn(`${entryName} 的${listName}链接非法，已跳过`); return null; }
+  return { label, url };
+}
+function normalizeList(raw, listName, entryName) {
+  if (!Array.isArray(raw)) {
+    if (raw !== undefined && raw !== null) cgWarn(`${entryName} 的${listName}不是数组，已忽略`);
+    return [];
+  }
+  const out = [];
+  for (const item of raw) {
+    if (out.length >= CG_MAX_LINKS) { cgWarn(`${entryName} 的${listName}超过 ${CG_MAX_LINKS} 条，已截断`); break; }
+    const link = normalizeLink(item, listName, entryName);
+    if (link) out.push(link);
+  }
+  return out;
+}
+function normalizeCategory(raw, entryName) {
+  const v = safeText(raw, 20);
+  if (!v) return '其他';
+  if (CG_CATEGORIES.includes(v)) return v;
+  cgWarn(`${entryName} 分类非法（${v}），已归入其他`);
+  return '其他';
+}
+function normalizeLevel(raw, entryName) {
+  const v = safeText(raw, 20);
+  if (!v) return CG_LEVEL_FALLBACK;
+  if (CG_LEVELS.includes(v)) return v;
+  cgWarn(`${entryName} 级别非法（${v}），已标记级别待定`);
+  return CG_LEVEL_FALLBACK;
+}
+function normalizeEntry(raw, index) {
+  const fallback = {
+    index, mo: '时间待定', name: '未命名赛事', category: '其他', level: CG_LEVEL_FALLBACK, desc: '',
+    official: null, signup: null, pkg: [], tutorial: [],
+    counts: { official: 0, signup: 0, pkg: 0, tutorial: 0 }, searchText: ''
+  };
+  try {
+    const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const name = safeText(item.name, CG_MAX_NAME) || '未命名赛事';
+    const mo = safeText(item.mo, 20) || '时间待定';
+    if (!safeText(item.name, CG_MAX_NAME)) cgWarn(`第 ${index + 1} 条名称缺失，已兜底`);
+    const category = normalizeCategory(item.category, name);
+    const level = normalizeLevel(item.level, name);
+    const desc = safeText(item.desc, CG_MAX_DESC);
+    const official = safeHref(item.official);
+    const signup = safeHref(item.signup);
+    const pkg = normalizeList(item.pkg, '竞赛资料', name);
+    const tutorial = normalizeList(item.tutorial, '教程', name);
+    const searchText = [name, desc, category, level, ...pkg.map((l) => l.label), ...tutorial.map((l) => l.label)].join('\n').toLowerCase();
+    return {
+      index, mo, name, category, level, desc, official, signup, pkg, tutorial,
+      counts: { official: official ? 1 : 0, signup: signup ? 1 : 0, pkg: pkg.length, tutorial: tutorial.length },
+      searchText
+    };
+  } catch (error) {
+    cgWarn(`第 ${index + 1} 条数据解析失败：${error.message}`);
+    return fallback;
+  }
+}
+function matchesQuery(entry, query) {
+  const q = safeText(typeof query === 'string' ? query : '', CG_MAX_SEARCH).toLowerCase();
+  return !q || entry.searchText.includes(q);
+}
+function filterEntries(entries, state) {
+  return entries.filter((entry) => (state.category === '全部' || entry.category === state.category) && matchesQuery(entry, state.query));
+}
+function cgSummaryText(entry) {
+  return `官网${entry.counts.official ? '可用' : '暂无'}、报名${entry.counts.signup ? '可用' : '暂无'}、资料${entry.counts.pkg ? entry.counts.pkg + '条' : '暂无'}、教程${entry.counts.tutorial ? entry.counts.tutorial + '条' : '暂无'}`;
+}
+function buildCard(entry) {
+  const li = cgEl('li', 'cg-card');
+  li.dataset.cgIndex = String(entry.index);
+  const head = cgEl('div', 'cg-head');
+  head.appendChild(cgEl('span', 'cg-mo', entry.mo));
+  const tags = cgEl('span', 'cg-tags');
+  tags.appendChild(cgEl('span', 'cg-tag', entry.category));
+  tags.appendChild(cgEl('span', 'cg-tag cg-tag-level', entry.level));
+  head.appendChild(tags);
+  li.appendChild(head);
+  li.appendChild(cgEl('h3', 'cg-name', entry.name));
+  if (entry.desc) li.appendChild(cgEl('p', 'cg-desc', entry.desc));
+  const summary = cgEl('ul', 'cg-summary');
+  summary.setAttribute('aria-label', `可用入口：${cgSummaryText(entry)}`);
+  [['官网', entry.counts.official, false], ['报名', entry.counts.signup, false], ['资料', entry.counts.pkg, true], ['教程', entry.counts.tutorial, true]].forEach(([label, count, list]) => {
+    const chip = cgEl('li', 'cg-chip' + (count ? '' : ' miss'), count ? (list ? `${label} ${count}` : label) : `${label} 暂无`);
+    summary.appendChild(chip);
+  });
+  li.appendChild(summary);
+  const printBox = cgEl('div', 'cg-print');
+  printBox.setAttribute('aria-hidden', 'true');
+  const lines = [];
+  if (entry.official) lines.push(`官网：${entry.official}`);
+    if (entry.signup && entry.signup !== entry.official) lines.push(`报名通知：${entry.signup}`);
+  entry.pkg.forEach((l) => lines.push(`资料：${l.label} — ${l.url}`));
+  entry.tutorial.forEach((l) => lines.push(`教程：${l.label} — ${l.url}`));
+  printBox.textContent = lines.length ? lines.join('\n') : CG_DEGRADE.all;
+  li.appendChild(printBox);
+  const open = cgEl('button', 'cg-open', '查看详情');
+  open.type = 'button';
+  open.dataset.cgOpen = String(entry.index);
+  open.setAttribute('aria-haspopup', 'dialog');
+  open.setAttribute('aria-label', `查看「${entry.name}」详情`);
+  li.appendChild(open);
+  return li;
+}
+function syncCategoryButtons() {
+  $$('#cgCats [data-cg-cat]').forEach((b) => {
+    const on = b.dataset.cgCat === cgState.category;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+function renderGuide() {
+  const grid = $('#cgGrid');
+  if (!grid) return;
+  const countEl = $('#cgCount');
+  const condEl = $('#cgCond');
+  grid.setAttribute('aria-busy', 'true');
+  let entries = [];
+  try {
+    const source = Array.isArray(CALENDAR) ? CALENDAR : [];
+    entries = source.map((raw, index) => normalizeEntry(raw, index));
+    const visible = filterEntries(entries, cgState);
+    const fragment = document.createDocumentFragment();
+    if (!entries.length) {
+      fragment.appendChild(cgEl('li', 'cg-empty', CG_DEGRADE.empty));
+    } else if (!visible.length) {
+      const empty = cgEl('li', 'cg-empty');
+      empty.appendChild(cgEl('span', '', CG_DEGRADE.noResult + ' '));
+      const clear = cgEl('button', 'cg-linkbtn', '清除筛选');
+      clear.type = 'button';
+      clear.dataset.cgClear = '';
+      empty.appendChild(clear);
+      fragment.appendChild(empty);
+    } else {
+      visible.forEach((entry) => fragment.appendChild(buildCard(entry)));
+    }
+    grid.replaceChildren(fragment);
+    cgGuideEntries = entries;
+    if (countEl) countEl.textContent = `当前显示 ${visible.length} / 共 ${entries.length} 条`;
+    if (condEl) condEl.textContent = cgState.category === '全部' && !cgState.query.trim() ? '当前条件：无' : `当前条件：分类 ${cgState.category} · 搜索「${cgState.query.trim()}」`;
+    const search = $('#cgSearch');
+    if (search && search.value !== cgState.query) search.value = cgState.query;
+    syncCategoryButtons();
+  } catch (error) {
+    cgWarn(`渲染失败：${error.message}`);
+    cgGuideEntries = [];
+    grid.replaceChildren(cgEl('li', 'cg-empty', CG_DEGRADE.empty));
+    if (countEl) countEl.textContent = '当前显示 0 / 共 0 条';
+    if (condEl) condEl.textContent = '当前条件：无';
+  }
+  grid.setAttribute('aria-busy', 'false');
+}
+function clearGuideFilters() {
+  cgState.category = '全部';
+  cgState.query = '';
+  const input = $('#cgSearch');
+  if (input) input.value = '';
+  renderGuide();
+  $('#cgSearch')?.focus({ preventScroll: true });
+}
+function buildLinkItem(entry, group, text, url) {
+  const li = cgEl('li', 'cg-link-item');
+  const a = cgEl('a', '', text);
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.setAttribute('aria-label', `${entry.name} ${group.label}：${text}（在新窗口打开）`);
+  const ext = cgEl('span', 'cg-ext', '↗');
+  ext.setAttribute('aria-hidden', 'true');
+  a.appendChild(ext);
+  li.appendChild(a);
+  return li;
+}
+function buildDialogContent(entry) {
+  const title = $('#cgDialogTitle');
+  const body = $('#cgDialogBody');
+  if (!title || !body) return;
+  title.textContent = entry.name;
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(cgEl('p', 'cg-dialog-meta', `${entry.mo} · ${entry.category} · ${entry.level}`));
+  if (entry.desc) fragment.appendChild(cgEl('p', 'cg-dialog-desc', entry.desc));
+  let total = 0;
+  CG_LINK_GROUPS.forEach((group) => {
+    if (group.key === 'signup' && entry.official && entry.official === entry.signup) return;
+    const groupLabel = group.key === 'official' && entry.official === entry.signup ? '官网 / 报名通知' : group.label;
+    const section = cgEl('section', 'cg-group');
+    section.appendChild(cgEl('h3', 'cg-gtitle', groupLabel));
+    const list = cgEl('ul', 'cg-links');
+    if (group.kind === 'single') {
+      const url = entry[group.key];
+      if (url) { list.appendChild(buildLinkItem(entry, { ...group, label: groupLabel }, groupLabel, url)); total++; }
+    } else {
+      entry[group.key].forEach((link) => { list.appendChild(buildLinkItem(entry, group, link.label, link.url)); total++; });
+    }
+    if (list.childElementCount) section.appendChild(list);
+    else section.appendChild(cgEl('p', 'cg-none', CG_DEGRADE[group.key]));
+    fragment.appendChild(section);
+  });
+  if (!total) fragment.appendChild(cgEl('p', 'cg-none', CG_DEGRADE.all));
+  const askBtn = document.createElement('button');
+  askBtn.type = 'button';
+  askBtn.className = 'cg-ask';
+  askBtn.dataset.cgAsk = String(entry.index);
+  askBtn.textContent = CG_ASK_LABEL;
+  askBtn.setAttribute('aria-label', `${CG_ASK_LABEL}（${entry.name}）`);
+  fragment.appendChild(askBtn);
+  body.replaceChildren(fragment);
+}
+function applyGuideInert() {
+  cgState.inertNodes = [];
+  const dialog = $('#cgDialog');
+  const guide = $('#cgGuide');
+  const main = $('main');
+  const view = guide?.closest('.view') || null;
+  const add = (node) => {
+    if (!(node instanceof HTMLElement) || node === dialog || node.contains(dialog) || cgState.inertNodes.includes(node)) return;
+    if (!('inert' in node)) return;
+    node.setAttribute('inert', '');
+    cgState.inertNodes.push(node);
+  };
+  if (guide) [...guide.children].forEach(add);
+  if (view) [...view.children].forEach(add);
+  if (main) [...main.children].forEach(add);
+  add(document.querySelector('body > header'));
+  add(document.querySelector('body > footer'));
+}
+function removeGuideInert() {
+  cgState.inertNodes.forEach((node) => node.removeAttribute('inert'));
+  cgState.inertNodes = [];
+}
+function openGuideDialog(index, triggerEl) {
+  if (!Number.isInteger(index) || index < 0 || index >= cgGuideEntries.length) return;
+  try {
+    const entry = cgGuideEntries[index];
+    if (!entry) return;
+    if (cgState.dialogIndex === null) cgState.scrollY = window.scrollY || 0;
+    cgState.dialogIndex = index;
+    cgState.dialogTrigger = triggerEl instanceof HTMLElement ? triggerEl : null;
+    buildDialogContent(entry);
+    const dialog = $('#cgDialog');
+    if (!dialog) return;
+    dialog.hidden = false;
+    document.documentElement.classList.add('cg-lock');
+    applyGuideInert();
+    dialog.querySelector('[data-cg-close]')?.focus({ preventScroll: true });
+  } catch (error) {
+    cgWarn(`打开详情失败：${error.message}`);
+    closeGuideDialog();
+  }
+}
+function closeGuideDialog(restoreFocus = true) {
+  if (cgState.dialogIndex === null) return;
+  const trigger = cgState.dialogTrigger;
+  const scrollY = cgState.scrollY;
+  const dialog = $('#cgDialog');
+  if (dialog) dialog.hidden = true;
+  document.documentElement.classList.remove('cg-lock');
+  removeGuideInert();
+  cgState.dialogIndex = null;
+  cgState.dialogTrigger = null;
+  cgState.scrollY = 0;
+  if (restoreFocus) {
+    const fallback = trigger && document.contains(trigger) ? trigger : ($('#cgGrid [data-cg-open]') || $('#cgSearch'));
+    fallback?.focus?.({ preventScroll: true });
+  }
+  window.scrollTo(0, scrollY);
+}
+function askAdvisorForEntry(btn) {
+  let prompt = '';
+  try {
+    const idx = Number.isInteger(cgState.dialogIndex) ? cgState.dialogIndex : Number(btn?.dataset?.cgAsk);
+    const entry = Number.isInteger(idx) && idx >= 0 ? cgGuideEntries[idx] : undefined;
+    prompt = buildAdvisorPrompt(entry?.name);
+    closeGuideDialog(false);
+    askAdvisor(prompt);
+  } catch (error) {
+    cgWarn(`备赛提问失败：${error.message}`);
+    try { closeGuideDialog(false); } catch { /* ignore */ }
+    const input = $('#chatInput');
+    if (input && !input.value) input.value = prompt;
+  }
+}
+function trapGuideFocus(event) {
+  const dialog = $('#cgDialog');
+  if (!dialog || dialog.hidden) return;
+  const focusables = $$('#cgDialog a[href], #cgDialog button:not([disabled]), #cgDialog input:not([disabled]), #cgDialog [tabindex]:not([tabindex="-1"])').filter((el) => el.offsetParent !== null);
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  else if (!dialog.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+}
+function initGuide() {
+  if (cgBound) return;
+  const cats = $('#cgCats');
+  const guide = $('#cgGuide');
+  if (!cats || !guide) { console.warn('[竞赛指南] 容器缺失，跳过初始化'); return; }
+  cats.replaceChildren();
+  CG_CATEGORY_OPTIONS.forEach((name) => {
+    const button = cgEl('button', '', name);
+    button.type = 'button';
+    button.dataset.cgCat = name;
+    cats.appendChild(button);
+  });
+  syncCategoryButtons();
+  guide.addEventListener('click', (event) => {
+    const catBtn = event.target.closest('[data-cg-cat]');
+    if (catBtn) {
+      const value = catBtn.dataset.cgCat;
+      if (!CG_CATEGORY_OPTIONS.includes(value)) { cgWarn(`分类按钮值非法：${value}`); return; }
+      cgState.category = value; renderGuide(); return;
+    }
+    if (event.target.closest('[data-cg-clear]')) { clearGuideFilters(); return; }
+    if (event.target.closest('[data-cg-close]')) { closeGuideDialog(); return; }
+    const mask = event.target.closest('[data-cg-mask]');
+    if (mask) { if (event.target === mask) closeGuideDialog(); return; }
+    const askBtn = event.target.closest('[data-cg-ask]');
+    if (askBtn) { askAdvisorForEntry(askBtn); return; }
+    const openBtn = event.target.closest('[data-cg-open]');
+    if (openBtn) { openGuideDialog(Number(openBtn.dataset.cgOpen), openBtn); return; }
+    const card = event.target.closest('.cg-card');
+    if (card && !event.target.closest('button, a, input')) {
+      const idx = Number(card.dataset.cgIndex);
+      if (Number.isInteger(idx)) openGuideDialog(idx, card.querySelector('[data-cg-open]') || card);
+    }
+  });
+  guide.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-cg-search]');
+    if (!input) return;
+    cgState.query = input.value.slice(0, CG_MAX_SEARCH);
+    renderGuide();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (cgState.dialogIndex === null) return;
+    if (event.key === 'Escape') { event.preventDefault(); closeGuideDialog(); return; }
+    if (event.key === 'Tab') trapGuideFocus(event);
+  });
+  cgBound = true;
+}
+
 /* ---------- 路线图 / 探索 ---------- */
 let roadDir = 'grad';
 function paintRoad() {
   $('#roadTabs').innerHTML = DIRECTIONS.map((d) => `<button data-d="${d.id}" class="${d.id === roadDir ? 'on' : ''}">${d.name}</button>`).join('');
   $$('#roadTabs button').forEach((b) => b.onclick = () => { roadDir = b.dataset.d; paintRoad(); });
   $('#roadBody').innerHTML = ROADMAP[roadDir].map(([sn, th, items]) => `<div class="sem"><div class="sn">${sn}<small>${th}</small></div><ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
-  $('#calGrid').innerHTML = CALENDAR.map((c) => `<div class="ev"><span class="mo">${c.mo}</span><b>${esc(c.name)}</b><p>${esc(c.desc)}</p></div>`).join('');
+  renderGuide();
   watch();
 }
 $('#roadAi').onclick = () => askAdvisor(`我想走「${DIRECTIONS.find((d) => d.id === roadDir).name}」航线，请结合桂电大一学生的实际，把四年路线细化到我本学期该做的5件事。`);
+initGuide();
 paintRoad();
 function paintExplore() {
   $('#dirGrid').innerHTML = DIRECTIONS.map((d) => `<div class="card dir rv"><h3><span style="color:${d.color}">${ICONS.explore}</span>${d.name}</h3><div class="bars">${Object.entries(d.bars).map(([k, v]) => `<div class="bar"><span>${k}</span><div class="tr"><i style="--w:${v}%"></i></div><span>${v}</span></div>`).join('')}</div><ul>${d.pros.map((p) => `<li>${esc(p)}</li>`).join('')}${d.cons.map((c) => `<li class="con">${esc(c)}</li>`).join('')}</ul><p class="dim" style="font-size:12.5px;margin-bottom:12px">适合：${esc(d.fit)}</p><button class="btn ghost sm" data-ask="${d.id}">和顾问深聊</button></div>`).join('');
