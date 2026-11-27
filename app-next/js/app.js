@@ -13,6 +13,7 @@ import {
   allocateMinutes, buildPieSlices, normalizePercent, isUnallocatedKey, QUADRANTS
 } from '/shared/stats.js';
 import { Cloud } from './cloud.js';
+import { initSpaceFx } from './space-fx.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -78,28 +79,7 @@ addEventListener('resize', () => { starInit(); cCanvas.width = innerWidth; cCanv
 addEventListener('mousemove', (e) => { mx = (e.clientX / innerWidth - .5); my = (e.clientY / innerHeight - .5); });
 starInit(); requestAnimationFrame(starTick);
 
-(() => {
-  const root = document.documentElement;
-  const finePointer = matchMedia('(pointer:fine)').matches;
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!finePointer || reducedMotion) return;
-  let targetX = 0, targetY = 0, currentX = 0, currentY = 0, frame = 0;
-  function animate() {
-    currentX += (targetX - currentX) * .075;
-    currentY += (targetY - currentY) * .075;
-    root.style.setProperty('--fx-x', currentX.toFixed(4));
-    root.style.setProperty('--fx-y', currentY.toFixed(4));
-    if (Math.abs(targetX - currentX) + Math.abs(targetY - currentY) > .002) frame = requestAnimationFrame(animate);
-    else frame = 0;
-  }
-  function start() { if (!frame) frame = requestAnimationFrame(animate); }
-  addEventListener('pointermove', (event) => {
-    targetX = (event.clientX / innerWidth - .5) * 2;
-    targetY = (event.clientY / innerHeight - .5) * 2;
-    start();
-  }, { passive: true });
-  document.addEventListener('mouseleave', () => { targetX = 0; targetY = 0; start(); });
-})();
+initSpaceFx($('#spaceFx'));
 
 /* ---------- 滚动显现 ---------- */
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .1 });
