@@ -6,7 +6,113 @@
 <title>星航 StarVoyage · 桂林电子科技大学学业生涯导航</title>
 <meta name="description" content="星航：桂电学子的学业生涯智能导航。AI 顾问、智能规划、四年路线图、打卡复盘，直连大模型 API。">
 <link rel="icon" href="assets/mascot-sm.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/borders.css">
+<style>
+  /* 额外高级微效果 */
+  :root { --font: 'Inter', "PingFang SC","HarmonyOS Sans SC","Source Han Sans SC",system-ui,sans-serif; }
+
+  /* 噪声纹理叠加层 */
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    opacity: .025;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 200px;
+  }
+  html[data-theme="light"] body::after { opacity: .015; }
+
+  /* 导航活跃下划线指示器 */
+  nav button.on::after {
+    content: '';
+    position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%);
+    width: 60%; height: 2px;
+    background: rgba(255,255,255,.6);
+    border-radius: 999px;
+  }
+
+  /* Hero 标语增强 */
+  .hero .in .klabel {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 999px;
+    background: rgba(34,211,200,.12); border: 1px solid rgba(34,211,200,.28);
+    backdrop-filter: blur(10px);
+    margin-bottom: 18px;
+  }
+  .hero .in .klabel::before {
+    content: '';
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--teal); animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(34,211,200,.5); }
+    50%      { opacity: .8; transform: scale(1.15); box-shadow: 0 0 0 6px rgba(34,211,200,0); }
+  }
+
+  /* 卡片内部顶部光线 */
+  .card { position: relative; }
+  .card::before {
+    content: '';
+    position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent);
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  html[data-theme="light"] .card::before { background: linear-gradient(90deg, transparent, rgba(255,255,255,.8), transparent); }
+
+  /* 首页统计数字动画 */
+  @keyframes countup {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+  }
+  .stat b { animation: countup .6s cubic-bezier(.2,.8,.3,1) both; }
+
+  /* 聊天发送按钮 */
+  #chatSend {
+    min-width: 72px; align-self: flex-end;
+    padding: 12px 18px; border-radius: 13px;
+  }
+
+  /* 高级分割线渐变 */
+  .hrline {
+    background: linear-gradient(90deg, transparent, var(--line2), transparent);
+  }
+
+  /* Section 标题前缀装饰 */
+  h2.sec {
+    position: relative;
+  }
+
+  /* 专注计时器中心文字增强 */
+  .pomo .ring .val b {
+    background: var(--grad);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* 气泡左侧彩色边 */
+  .bubble {
+    border-left: 3px solid var(--teal);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--teal) 5%, var(--card2)), var(--card2));
+  }
+
+  /* XP 芯片脉冲 */
+  .xpchip {
+    animation: xpglow 3s ease-in-out infinite;
+  }
+  @keyframes xpglow {
+    0%,100% { box-shadow: none; }
+    50%      { box-shadow: 0 0 16px rgba(251,191,36,.3); }
+  }
+
+  /* 任务完成庆祝 */
+  .taskline.done {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--teal) 6%, var(--card)), var(--card));
+  }
+</style>
 </head>
 <body>
 <canvas id="stars"></canvas>

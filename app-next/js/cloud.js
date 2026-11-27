@@ -1,9 +1,12 @@
+import { hasMeaningfulState, mergeUserStates } from '/shared/state-merge.js';
+
 export class Cloud {
-  constructor({ getState, replaceState, onUser, onStatus }) {
+  constructor({ getState, replaceState, onUser, onStatus, onConflict }) {
     this.getState = getState;
     this.replaceState = replaceState;
     this.onUser = onUser;
     this.onStatus = onStatus;
+    this.onConflict = onConflict;
     this.user = null;
     this.status = '本机模式';
     this.timer = null;
@@ -48,10 +51,29 @@ export class Cloud {
     }
   }
 
-  async adoptServerState() {
+  async adoptServerState({ interactive = false } = {}) {
     const remote = await this.request('/api/user/state');
-    if (this.hasContent(remote.state)) this.replaceState(remote.state);
-    else if (this.hasContent(this.getState())) await this.saveNow();
+    const localState = this.getState();
+    const remoteHas = this.hasContent(remote.state);
+    const localHas = hasMeaningfulState(localState);
+
+    if (remoteHas && localHas && interactive) {
+      const choice = typeof this.onConflict === 'function'
+        ? await this.onConflict({ localState, remoteState: remote.state })
+        : 'merge';
+      if (choice === 'local') {
+        await this.saveNow();
+      } else if (choice === 'merge') {
+        this.replaceState(mergeUserStates(localState, remote.state));
+        await this.saveNow();
+      } else {
+        this.replaceState(remote.state);
+      }
+    } else if (remoteHas) {
+      this.replaceState(remote.state);
+    } else if (this.hasContent(localState)) {
+      await this.saveNow();
+    }
     this.setStatus(remote.updatedAt ? `云端已同步 · ${new Date(remote.updatedAt).toLocaleString('zh-CN')}` : '云端已连接');
   }
 
@@ -59,7 +81,7 @@ export class Cloud {
     const result = await this.request(`/api/auth/${mode}`, { method: 'POST', body: JSON.stringify(credentials) });
     this.user = result.user;
     this.onUser(this.user);
-    await this.adoptServerState();
+    await this.adoptServerState({ interactive: true });
     return this.user;
   }
 

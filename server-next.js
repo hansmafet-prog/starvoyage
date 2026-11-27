@@ -8,6 +8,8 @@ import { parseDocxSchedule } from './src/server/docx-parser.js';
 import { parsePdfSchedule } from './src/server/pdf-parser.js';
 import { createUser, verifyUser, createSession, getUserBySession, deleteSession, getUserState, saveUserState, listUsers, setUserDisabled, setUserRole, deleteUser, updateUserProfile } from './src/server/user-store.js';
 import { getNotices } from './src/server/notices.js';
+import { runAgentChat } from './src/server/agent-service.js';
+import { analyzeScheduleSlots } from './src/schedule-slots.js';
 
 loadEnvironment();
 const PROJECT_ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -20,13 +22,15 @@ const SHARED_FILES = {
   '/shared/course-parser.js': path.join(PROJECT_ROOT, 'src', 'course-parser.js'),
   '/shared/dates.js': path.join(PROJECT_ROOT, 'src', 'dates.js'),
   '/shared/focus.js': path.join(PROJECT_ROOT, 'src', 'focus.js'),
-  '/shared/stats.js': path.join(PROJECT_ROOT, 'src', 'stats.js')
+  '/shared/stats.js': path.join(PROJECT_ROOT, 'src', 'stats.js'),
+  '/shared/schedule-slots.js': path.join(PROJECT_ROOT, 'src', 'schedule-slots.js'),
+  '/shared/state-merge.js': path.join(PROJECT_ROOT, 'src', 'state-merge.js')
 };
 const maasReady = () => typeof process.env.MAAS_API_KEY === 'string' && process.env.MAAS_API_KEY.trim().length > 0;
 const maasBase = () => (process.env.MAAS_BASE_URL || 'https://api.modelarts-maas.com/v2').replace(/\/+$/, '');
 const maasModel = () => process.env.MAAS_MODEL || 'qwen-plus';
-const SYSTEM_CHAT = '你是「桂小星」，桂林电子科技大学学业生涯导航助手星航的AI顾问。面向中国大学生（尤其桂电），回答保研/考研/就业/考公/出国/竞赛/证书/学习方法/转专业等问题。要求：中文、具体可执行、分点清晰、结合大一到大四时间线；不虚构学校政策与数据，政策类提醒以学校官方通知为准；语气温暖鼓励、简洁不啰嗦；适当用**加粗**与- 分点。';
-const SYSTEM_PLAN = '你是大学生学业规划引擎。根据用户profile（courses课程、goal目标、grade年级、weeklyHours每周小时、performance薄弱点）输出纯JSON（不要Markdown代码块、不要解释），结构：{"analysis":"一段150字内现状与目标差距分析","priorities":[{"name":"课程名","reason":"理由","action":"具体动作","weeklyHours":数字}],"phases":[{"weeks":"第1-4周","focus":"阶段主题","tasks":["任务1","任务2","任务3"]}恰好3个阶段],"weekly_template":{"monday":"...","tuesday":"...","wednesday":"...","thursday":"...","friday":"...","saturday":"...","sunday":"..."},"risks":["风险提醒1","风险提醒2"]}。priorities 3-4项且weeklyHours总和不超过weeklyHours；tasks每阶段3-4条、可执行、含检查点；不虚构成绩与政策。';
+const SYSTEM_CHAT = '你是「桂小星」，桂林电子科技大学学业生涯导航助手星航的AI智能体顾问。面向中国大学生（尤其桂电），回答保研/考研/就业/考公/出国/竞赛/证书/学习方法/转专业等问题。要求：中文、具体可执行、分点清晰、结合大一到大四时间线；优先结合学生画像与工具检索结果，不虚构学校政策与数据，政策类提醒以学校官方通知为准；语气温暖鼓励、简洁不啰嗦；适当用**加粗**与- 分点。';
+const SYSTEM_PLAN = '你是大学生学业规划引擎。根据用户profile（courses课程、goal目标、grade年级、weeklyHours每周小时、performance薄弱点、scheduleSummary课表忙闲分布）输出纯JSON（不要Markdown代码块、不要解释），结构：{"analysis":"一段150字内现状与目标差距分析","priorities":[{"name":"课程名","reason":"理由","action":"具体动作","weeklyHours":数字}],"phases":[{"weeks":"第1-4周","focus":"阶段主题","tasks":["任务1","任务2","任务3"]}恰好3个阶段],"weekly_template":{"monday":"...","tuesday":"...","wednesday":"...","thursday":"...","friday":"...","saturday":"...","sunday":"..."},"risks":["风险提醒1","风险提醒2"]}。priorities 3-4项且weeklyHours总和不超过weeklyHours；若有scheduleSummary则每周模板需避开满课时段优先利用无课/轻课日；tasks每阶段3-4条、可执行、含检查点；不虚构成绩与政策。';
 const authAttempts = new Map();
 
 function readBody(req, limit = 6e6) {
@@ -127,11 +131,16 @@ function allowAuthAttempt(req) {
   return current.count <= 30;
 }
 
-async function maasFetch(messages, { stream = false, timeout = 60000, maxTokens = 2400 } = {}) {
+async function maasFetch(messages, { stream = false, timeout = 60000, maxTokens = 2400, tools, tool_choice } = {}) {
+  const payload = { model: maasModel(), messages, stream, temperature: 0.4, max_tokens: maxTokens };
+  if (Array.isArray(tools) && tools.length) {
+    payload.tools = tools;
+    if (tool_choice) payload.tool_choice = tool_choice;
+  }
   const res = await fetch(`${maasBase()}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MAAS_API_KEY}` },
-    body: JSON.stringify({ model: maasModel(), messages, stream, temperature: 0.4, max_tokens: maxTokens }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(timeout)
   });
   if (!res.ok) throw new Error(`maas ${res.status}`);
@@ -139,41 +148,21 @@ async function maasFetch(messages, { stream = false, timeout = 60000, maxTokens 
 }
 
 async function handleChat(req, res) {
-  const { messages } = await readBody(req);
+  const { messages, context } = await readBody(req);
   const msgs = Array.isArray(messages) ? messages.slice(-14).filter((message) => message && typeof message.content === 'string' && ['user', 'assistant', 'system'].includes(message.role)).map((message) => ({ role: message.role, content: message.content.slice(0, 6000) })) : [];
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json(res, 400, { error: 'messages invalid' });
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
-  if (!maasReady()) {
-    res.write('data: [DONE]\n\n');
-    return res.end();
-  }
   try {
-    const upstream = await maasFetch([{ role: 'system', content: SYSTEM_CHAT }, ...msgs], { stream: true, timeout: 90000, maxTokens: 1600 });
-    const reader = upstream.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-      for (const line of lines) {
-        const normalized = line.trim();
-        if (!normalized.startsWith('data:')) continue;
-        const payload = normalized.slice(5).trim();
-        if (payload === '[DONE]') {
-          res.write('data: [DONE]\n\n');
-          return res.end();
-        }
-        try {
-          const parsed = JSON.parse(payload);
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (delta) send({ choices: [{ delta: { content: delta } }] });
-        } catch {}
-      }
-    }
+    await runAgentChat({
+      messages: msgs,
+      context,
+      systemPrompt: SYSTEM_CHAT,
+      maasReady,
+      maasFetch,
+      getNotices,
+      emit: send
+    });
     res.write('data: [DONE]\n\n');
     res.end();
   } catch {
@@ -201,10 +190,21 @@ function refinePlanLocally(previousPlan, feedback) {
 async function handlePlan(req, res) {
   const { profile, engine, feedback, previousPlan } = await readBody(req);
   if (!profile || typeof profile.courses !== 'string' || !profile.courses.trim() || typeof profile.goal !== 'string' || !profile.goal.trim()) return json(res, 400, { error: 'profile invalid' });
-  const safe = { courses: profile.courses.slice(0, 8000), goal: profile.goal.slice(0, 500), grade: String(profile.grade || '').slice(0, 20), weeklyHours: Number(profile.weeklyHours) || 12, performance: String(profile.performance || '').slice(0, 2000) };
+  const scheduleSlots = Array.isArray(profile.scheduleEntries) && profile.scheduleEntries.length
+    ? analyzeScheduleSlots(profile.scheduleEntries)
+    : null;
+  const scheduleSummary = String(profile.scheduleSummary || scheduleSlots?.summaryText || '').slice(0, 600);
+  const safe = {
+    courses: profile.courses.slice(0, 8000),
+    goal: profile.goal.slice(0, 500),
+    grade: String(profile.grade || '').slice(0, 20),
+    weeklyHours: Number(profile.weeklyHours) || 12,
+    performance: String(profile.performance || '').slice(0, 2000),
+    ...(scheduleSummary ? { scheduleSummary } : {})
+  };
   const refining = typeof feedback === 'string' && feedback.trim().length > 0;
   if (refining && !validModelPlan(previousPlan)) return json(res, 400, { error: '缺少可调整的有效航线' });
-  const base = refining ? refinePlanLocally(previousPlan, feedback) : generatePlan(safe);
+  const base = refining ? refinePlanLocally(previousPlan, feedback) : generatePlan({ ...safe, scheduleSlots });
   if (engine === 'rule' || !maasReady()) return json(res, 200, { plan: base, meta: { engine: 'rule', fallback: engine !== 'rule', message: refining ? 'AI 暂不可用，已根据你的反馈补充本地调整检查点' : '当前为本地规则生成' } });
   try {
     const prompt = refining ? { profile: safe, currentPlan: previousPlan, feedback: feedback.trim().slice(0, 1200), instruction: '请综合原始信息、当前航线和用户的新要求，输出完整修订版 JSON。保持原有有效内容、三个阶段、优先课程、每周模板和风险提醒，直接回应反馈，不要只给建议。' } : safe;

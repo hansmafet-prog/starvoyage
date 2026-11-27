@@ -134,6 +134,35 @@ function buildPhases(profile, priorities, config) {
   ];
 }
 
+function buildWeeklyTemplate(priorities, goal, scheduleSlots) {
+  const first = priorities[0]?.name || '专业核心课';
+  const second = priorities[1]?.name || first;
+  const base = {
+    monday: `${first}核心框架整理 + 当日作业清零`,
+    tuesday: `${second}薄弱专项突破（30–45分钟专注）`,
+    wednesday: `课后及时消化笔记 + 错题归因`,
+    thursday: `围绕「${goal}」开展专项练习或项目实践`,
+    friday: `知识梳理与阶段小测，查漏补缺`,
+    saturday: `整块时间：专题攻坚或模拟训练`,
+    sunday: `周复盘 + 下周航线校准 + 休息充电`
+  };
+  if (!scheduleSlots?.hasEntries || !scheduleSlots.byDay) return base;
+  const result = {};
+  for (const day of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']) {
+    const classes = scheduleSlots.byDay[day] || [];
+    if (classes.length >= 3) {
+      result[day] = `满课日（${classes.slice(0, 2).map((c) => c.name).join('、')}等${classes.length}节）：仅安排 30 分钟轻复盘与作业清零`;
+    } else if (classes.length > 0) {
+      result[day] = `有课（${classes.map((c) => c.name).slice(0, 2).join('、')}）：课余空档推进 ${first} 练习`;
+    } else if (day === 'sunday') {
+      result[day] = base.sunday;
+    } else {
+      result[day] = `全天无课整块时间：优先安排「${goal}」与 ${first} 深度攻坚`;
+    }
+  }
+  return result;
+}
+
 export function generatePlan(input) {
   const requestedGoal = String(input.goal || '').trim();
   const goal = requestedGoal || '就业';
@@ -146,6 +175,7 @@ export function generatePlan(input) {
     grade: String(input.grade || '当前年级').trim(),
     performance: String(input.performance || '').trim(),
     notes: String(input.notes || '').trim(),
+    scheduleSummary: String(input.scheduleSummary || '').trim(),
     goal,
     weeklyHours
   };
@@ -160,6 +190,7 @@ export function generatePlan(input) {
     analysis: buildAnalysis(profile, courses, priorities, config),
     priorities,
     phases: buildPhases(profile, priorities, config),
+    weekly_template: buildWeeklyTemplate(priorities, goal, input.scheduleSlots),
     weeklyRhythm: [
       { name: '课程攻坚', hours: courseTime, percent: 60, description: '优先课程、基础练习与错题复盘' },
       { name: '目标行动', hours: goalTime, percent: 25, description: `围绕${goal}开展信息调研、练习或项目实践` },

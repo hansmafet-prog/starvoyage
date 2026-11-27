@@ -1,0 +1,784 @@
+/* =====================================================
+   星航 StarVoyage · Premium Border System v1.0
+   复杂高级边框系统 - 适用于所有非主页模块
+   ===================================================== */
+
+/* ─────────────────────────────────────────────
+   CSS @property 注册 · 实现动画渐变边框
+───────────────────────────────────────────── */
+@property --ba {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@property --ba2 {
+  syntax: '<angle>';
+  initial-value: 180deg;
+  inherits: false;
+}
+
+/* ─────────────────────────────────────────────
+   基础动画关键帧
+───────────────────────────────────────────── */
+@keyframes spin-border   { to { --ba: 360deg; } }
+@keyframes spin-border2  { to { --ba2: 540deg; } }
+@keyframes border-pulse  {
+  0%,100% { opacity: .8; }
+  50%      { opacity: 1; }
+}
+@keyframes corner-glow {
+  0%,100% { opacity: .6; filter: brightness(1); }
+  50%      { opacity: 1;  filter: brightness(1.5); }
+}
+@keyframes shimmer-move {
+  0%   { background-position: -300% 0; }
+  100% { background-position: 300% 0; }
+}
+@keyframes ring-pulse {
+  0%   { box-shadow: 0 0 0 0 var(--mod-color, rgba(34,211,200,.5)); }
+  70%  { box-shadow: 0 0 0 10px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes dot-blink {
+  0%,100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: .4; transform: scale(.7); }
+}
+
+/* ─────────────────────────────────────────────
+   AI 顾问模块 · 青色 · 旋转锥形 + 双层光晕
+───────────────────────────────────────────── */
+
+/* 聊天大卡片 */
+#v-chat .card.chatbox {
+  --mod-color: rgba(34,211,200,.5);
+  position: relative;
+  border: none !important;
+  border-radius: 24px;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8 0%,
+      #60a5fa 20%,
+      #a78bfa 40%,
+      #fb7185 60%,
+      #22d3c8 80%,
+      #22d3c8 100%
+    ) border-box;
+  animation: spin-border 6s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(34,211,200,.12),
+    0 0 30px -8px rgba(34,211,200,.35),
+    0 0 80px -24px rgba(34,211,200,.2),
+    inset 0 1px 0 rgba(255,255,255,.08),
+    0 32px 80px -28px rgba(0,0,0,.85);
+}
+#v-chat .card.chatbox::before {
+  content: '';
+  position: absolute; inset: -1px; border-radius: 25px; z-index: 0;
+  background: conic-gradient(from var(--ba2, 180deg) at 50% 50%,
+    transparent 0%,
+    rgba(34,211,200,.15) 15%,
+    rgba(96,165,250,.12) 30%,
+    transparent 45%,
+    rgba(167,139,250,.12) 65%,
+    rgba(34,211,200,.1) 80%,
+    transparent 100%
+  );
+  animation: spin-border2 9s linear infinite;
+  pointer-events: none;
+}
+
+/* 聊天模块 engine tag 区域卡片 */
+#v-chat > .spread {
+  position: relative;
+}
+
+/* ─────────────────────────────────────────────
+   AI 顾问 · 四角 L 形装饰框
+───────────────────────────────────────────── */
+#v-chat .card.chatbox::after {
+  content: '';
+  position: absolute; inset: 6px; border-radius: 20px; z-index: 0; pointer-events: none;
+  background: transparent;
+  border: 1px solid rgba(34,211,200,.08);
+}
+
+/* 聊天框内：四角装饰 */
+.chatbox-corner {
+  position: absolute;
+  width: 18px; height: 18px;
+  pointer-events: none; z-index: 10;
+}
+.chatbox-corner.tl { top: 10px;  left: 10px;  border-top: 2px solid var(--teal);  border-left: 2px solid var(--teal); border-radius: 4px 0 0 0; }
+.chatbox-corner.tr { top: 10px;  right: 10px; border-top: 2px solid var(--teal);  border-right: 2px solid var(--teal); border-radius: 0 4px 0 0; }
+.chatbox-corner.bl { bottom: 10px; left: 10px;  border-bottom: 2px solid var(--teal); border-left: 2px solid var(--teal); border-radius: 0 0 0 4px; }
+.chatbox-corner.br { bottom: 10px; right: 10px; border-bottom: 2px solid var(--teal); border-right: 2px solid var(--teal); border-radius: 0 0 4px 0; }
+
+/* ─────────────────────────────────────────────
+   智能规划模块 · 紫色 · 双重描边 + 菱形角标
+───────────────────────────────────────────── */
+#v-plan .card {
+  --mod-color: rgba(167,139,250,.5);
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 120%,
+      #a78bfa 0%,
+      #818cf8 25%,
+      #22d3c8 50%,
+      #818cf8 75%,
+      #a78bfa 100%
+    ) border-box;
+  animation: spin-border 8s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(167,139,250,.14),
+    0 0 36px -10px rgba(167,139,250,.4),
+    0 0 90px -32px rgba(129,140,248,.2),
+    inset 0 1px 0 rgba(167,139,250,.12),
+    0 28px 72px -24px rgba(0,0,0,.8);
+}
+
+/* 规划卡片内双层边框 */
+#v-plan .card::before {
+  content: '';
+  position: absolute; inset: 2px; border-radius: calc(var(--r) - 2px); z-index: 0;
+  border: 1px solid rgba(167,139,250,.12);
+  pointer-events: none;
+}
+
+/* 规划卡片四角菱形装饰 */
+#v-plan .card::after {
+  content: '';
+  position: absolute; top: -5px; right: -5px;
+  width: 10px; height: 10px;
+  background: var(--vio);
+  border-radius: 2px;
+  transform: rotate(45deg);
+  box-shadow: 0 0 12px 3px rgba(167,139,250,.6);
+  animation: corner-glow 2.5s ease-in-out infinite;
+  pointer-events: none; z-index: 5;
+}
+
+/* 四角菱形：左上 */
+#v-plan .card.pad:nth-child(1) > .field:first-child::before {
+  content: '';
+  position: absolute; top: -5px; left: -5px;
+  width: 10px; height: 10px;
+  background: var(--indigo);
+  border-radius: 2px; transform: rotate(45deg);
+  box-shadow: 0 0 12px 3px rgba(129,140,248,.6);
+  animation: corner-glow 2.5s ease-in-out infinite .5s;
+}
+
+/* ─────────────────────────────────────────────
+   学习打卡模块 · 琥珀色 · 扫光 + 侧边渐变条
+───────────────────────────────────────────── */
+#v-tasks .card {
+  --mod-color: rgba(251,191,36,.5);
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 100% 0%,
+      #fbbf24 0%,
+      #fb7185 30%,
+      #a78bfa 60%,
+      #fbbf24 100%
+    ) border-box;
+  animation: spin-border 7s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(251,191,36,.12),
+    0 0 32px -8px rgba(251,191,36,.35),
+    inset 0 1px 0 rgba(255,255,255,.07),
+    0 24px 60px -20px rgba(0,0,0,.8);
+}
+
+/* 扫光效果 */
+#v-tasks .card::before {
+  content: '';
+  position: absolute; inset: 0; border-radius: var(--r); z-index: 0; overflow: hidden;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(251,191,36,.06) 40%,
+    rgba(251,191,36,.12) 50%,
+    rgba(251,191,36,.06) 60%,
+    transparent 80%
+  );
+  background-size: 300% 100%;
+  animation: shimmer-move 4s linear infinite;
+  pointer-events: none;
+}
+
+/* 侧边渐变能量条 */
+#v-tasks .card::after {
+  content: '';
+  position: absolute; left: 0; top: 10%; bottom: 10%;
+  width: 3px; border-radius: 999px;
+  background: linear-gradient(180deg, transparent, var(--amber), var(--rose), transparent);
+  opacity: .7;
+  pointer-events: none;
+}
+
+/* 任务行升级边框 */
+.taskline {
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(90deg, rgba(251,191,36,.3), rgba(167,139,250,.2), rgba(34,211,200,.3)) border-box;
+  transition: .3s;
+}
+.taskline:hover {
+  background:
+    linear-gradient(var(--card2), var(--card2)) padding-box,
+    linear-gradient(90deg, rgba(251,191,36,.6), rgba(167,139,250,.4), rgba(34,211,200,.6)) border-box;
+  box-shadow: 0 4px 24px -8px rgba(251,191,36,.3), 4px 0 0 0 var(--amber);
+  transform: translateX(5px);
+}
+.taskline.done {
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--teal) 8%, var(--card)), var(--card)) padding-box,
+    linear-gradient(90deg, var(--teal), rgba(34,211,200,.4)) border-box !important;
+  box-shadow: 0 4px 20px -8px rgba(34,211,200,.4);
+}
+
+/* ─────────────────────────────────────────────
+   每周复盘模块 · 玫瑰红 · 波纹脉冲边框
+───────────────────────────────────────────── */
+#v-review .card {
+  --mod-color: rgba(251,113,133,.5);
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 0% 50%,
+      #fb7185 0%,
+      #fbbf24 20%,
+      #a78bfa 50%,
+      #fb7185 80%,
+      #fb7185 100%
+    ) border-box;
+  animation: spin-border 7s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(251,113,133,.12),
+    0 0 28px -8px rgba(251,113,133,.4),
+    0 0 70px -28px rgba(251,191,36,.2),
+    inset 0 1px 0 rgba(251,113,133,.1),
+    0 24px 60px -20px rgba(0,0,0,.8);
+}
+
+/* 复盘卡片内纹理层 */
+#v-review .card::before {
+  content: '';
+  position: absolute; inset: 2px; border-radius: calc(var(--r) - 2px); z-index: 0;
+  border: 1px dashed rgba(251,113,133,.15);
+  pointer-events: none;
+}
+
+/* 复盘卡片右下角圆形装饰 */
+#v-review .card::after {
+  content: '';
+  position: absolute; right: -8px; bottom: -8px;
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  border: 2px solid rgba(251,113,133,.4);
+  box-shadow:
+    0 0 0 4px rgba(251,113,133,.12),
+    0 0 20px rgba(251,113,133,.3);
+  animation: ring-pulse 3s ease-in-out infinite;
+  --mod-color: rgba(251,113,133,.5);
+  pointer-events: none; z-index: 5;
+}
+
+/* ─────────────────────────────────────────────
+   竞赛与成长模块 · 多色 · 光谱边框 + 节点装饰
+───────────────────────────────────────────── */
+#v-road .card {
+  --mod-color: rgba(96,165,250,.5);
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    linear-gradient(var(--ba, 0deg),
+      #22d3c8, #60a5fa, #a78bfa, #fb7185, #fbbf24, #22d3c8
+    ) border-box;
+  animation: spin-border 10s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(96,165,250,.12),
+    0 0 32px -10px rgba(96,165,250,.35),
+    inset 0 1px 0 rgba(255,255,255,.07),
+    0 24px 60px -20px rgba(0,0,0,.8);
+}
+
+/* 竞赛卡片 · 顶部彩虹分割线 */
+#v-road .card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 5;
+  background: linear-gradient(90deg, #22d3c8, #60a5fa, #a78bfa, #fb7185, #fbbf24);
+  border-radius: var(--r) var(--r) 0 0;
+  pointer-events: none;
+}
+
+/* 竞赛指南卡片特效 */
+.cg-card {
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(135deg, rgba(34,211,200,.25), rgba(167,139,250,.2), rgba(34,211,200,.15)) border-box;
+  transition: .35s;
+}
+.cg-card:hover {
+  background:
+    linear-gradient(var(--card2), var(--card2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8, #a78bfa, #fb7185, #22d3c8
+    ) border-box;
+  animation: spin-border 3s linear infinite;
+  box-shadow: 0 8px 32px -12px rgba(34,211,200,.4), 0 0 0 1px rgba(34,211,200,.15);
+  transform: translateY(-4px);
+}
+
+/* ─────────────────────────────────────────────
+   方向探索模块 · 渐变蓝绿 · 六边形风格边框
+───────────────────────────────────────────── */
+#v-explore .card, #v-explore .dir {
+  --mod-color: rgba(96,165,250,.5);
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 0%,
+      #60a5fa 0%,
+      #22d3c8 33%,
+      #818cf8 66%,
+      #60a5fa 100%
+    ) border-box;
+  animation: spin-border 8s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(96,165,250,.1),
+    0 0 30px -10px rgba(96,165,250,.4),
+    inset 0 1px 0 rgba(96,165,250,.1),
+    0 24px 60px -20px rgba(0,0,0,.8);
+}
+
+/* 探索卡片 · 顶端扫光线 */
+#v-explore .card::before, #v-explore .dir::before {
+  content: '';
+  position: absolute; top: 0; left: -100%; right: -100%; height: 1px; z-index: 5;
+  background: linear-gradient(90deg, transparent, rgba(96,165,250,.8), rgba(34,211,200,.8), transparent);
+  animation: shimmer-move 3s linear infinite;
+  pointer-events: none;
+}
+
+/* 探索卡片 · 双内层描边 */
+#v-explore .card::after, #v-explore .dir::after {
+  content: '';
+  position: absolute; inset: 3px; border-radius: calc(var(--r) - 3px); z-index: 0;
+  border: 1px solid rgba(96,165,250,.1);
+  pointer-events: none;
+}
+
+/* ─────────────────────────────────────────────
+   专注番茄钟 · 深青 · 脉冲光环 + 科技格线
+───────────────────────────────────────────── */
+#v-focus .card.pomo {
+  --mod-color: rgba(34,211,200,.6);
+  position: relative;
+  border: none !important;
+  overflow: hidden;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8 0%,
+      #60a5fa 25%,
+      #22d3c8 50%,
+      #a78bfa 75%,
+      #22d3c8 100%
+    ) border-box;
+  animation: spin-border 4s linear infinite;
+  box-shadow:
+    0 0 0 2px rgba(34,211,200,.08),
+    0 0 0 4px rgba(34,211,200,.04),
+    0 0 40px -8px rgba(34,211,200,.5),
+    0 0 100px -32px rgba(34,211,200,.3),
+    inset 0 1px 0 rgba(34,211,200,.15),
+    0 32px 80px -28px rgba(0,0,0,.9);
+}
+
+/* 格线背景 */
+#v-focus .card.pomo::before {
+  content: '';
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(34,211,200,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34,211,200,.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+  animation: border-pulse 4s ease-in-out infinite;
+}
+
+/* 四角科技装饰框 */
+#v-focus .card.pomo::after {
+  content: '';
+  position: absolute; inset: 8px; border-radius: calc(var(--r) - 8px); z-index: 0;
+  border: 1px solid rgba(34,211,200,.12);
+  pointer-events: none;
+}
+
+/* 四角 L 形装饰 - 通过 HTML 注入的类控制（同聊天框思路） */
+/* 专注卡 · 中央光晕 */
+#v-focus .card.pomo .ring {
+  position: relative;
+  filter: drop-shadow(0 0 24px rgba(34,211,200,.5));
+}
+
+/* 专注卡计时圈 升级 */
+#v-focus .pomo .ring svg circle:last-child {
+  filter: drop-shadow(0 0 8px rgba(34,211,200,.8));
+}
+
+/* ─────────────────────────────────────────────
+   通用 · 升级所有模块 .card 的精致程度
+───────────────────────────────────────────── */
+
+/* 非主页所有卡片：没被具体模块覆盖的 */
+#v-chat .card:not(.chatbox),
+#v-plan ~ div .card,
+#v-review .card:not(:hover)::before {
+  /* 已被具体模块 CSS 处理 */
+}
+
+/* ─────────────────────────────────────────────
+   对话框 · 超高级多层边框
+───────────────────────────────────────────── */
+.cg-dialog-panel {
+  border: none !important;
+  background:
+    color-mix(in srgb, var(--bg2) 92%, transparent) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8 0%,
+      #60a5fa 20%,
+      #a78bfa 40%,
+      #fb7185 60%,
+      #fbbf24 80%,
+      #22d3c8 100%
+    ) border-box;
+  animation: spin-border 5s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(34,211,200,.08),
+    0 0 60px -12px rgba(34,211,200,.4),
+    0 0 120px -40px rgba(167,139,250,.3),
+    0 40px 100px -30px rgba(0,0,0,.95);
+}
+.cg-dialog-panel::before {
+  content: '';
+  position: absolute; inset: 2px; border-radius: 20px; z-index: 0;
+  border: 1px solid rgba(255,255,255,.05);
+  pointer-events: none;
+}
+
+/* 对话框四角大装饰 */
+.cg-dialog-panel::after {
+  content: '';
+  position: absolute; inset: 0; z-index: 10; pointer-events: none;
+  border-radius: 22px; overflow: hidden;
+  background:
+    /* 左上角 */
+    linear-gradient(135deg, rgba(34,211,200,.5) 0%, transparent 20%) top left / 48px 48px,
+    /* 右上角 */
+    linear-gradient(225deg, rgba(96,165,250,.5) 0%, transparent 20%) top right / 48px 48px,
+    /* 左下角 */
+    linear-gradient(45deg, rgba(167,139,250,.5) 0%, transparent 20%) bottom left / 48px 48px,
+    /* 右下角 */
+    linear-gradient(315deg, rgba(251,113,133,.5) 0%, transparent 20%) bottom right / 48px 48px;
+  background-repeat: no-repeat;
+}
+
+/* ─────────────────────────────────────────────
+   Modal 弹出框 · 高级边框
+───────────────────────────────────────────── */
+.modal .card.box {
+  border: none !important;
+  background:
+    color-mix(in srgb, var(--bg2) 94%, transparent) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8, #a78bfa, #fb7185, #22d3c8
+    ) border-box;
+  animation: spin-border 6s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(34,211,200,.1),
+    0 0 50px -10px rgba(34,211,200,.35),
+    0 0 100px -40px rgba(167,139,250,.25),
+    0 40px 100px -30px rgba(0,0,0,.95);
+}
+
+/* ─────────────────────────────────────────────
+   规划结果区卡片 · 高级时间线节点
+───────────────────────────────────────────── */
+#planResult .card {
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #a78bfa, #22d3c8, #818cf8, #a78bfa
+    ) border-box;
+  animation: spin-border 9s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(167,139,250,.1),
+    0 0 36px -10px rgba(167,139,250,.4),
+    inset 0 1px 0 rgba(167,139,250,.12),
+    0 28px 72px -24px rgba(0,0,0,.85);
+}
+
+/* 时间线节点升级 */
+.tl .ph::before {
+  box-shadow:
+    0 0 0 3px rgba(34,211,200,.15),
+    0 0 0 6px rgba(34,211,200,.06),
+    0 0 20px rgba(34,211,200,.8) !important;
+}
+.tl .ph:nth-child(2)::before {
+  box-shadow:
+    0 0 0 3px rgba(167,139,250,.15),
+    0 0 0 6px rgba(167,139,250,.06),
+    0 0 20px rgba(167,139,250,.8) !important;
+}
+.tl .ph:nth-child(3)::before {
+  box-shadow:
+    0 0 0 3px rgba(251,191,36,.15),
+    0 0 0 6px rgba(251,191,36,.06),
+    0 0 20px rgba(251,191,36,.8) !important;
+}
+
+.tl .task {
+  border: none !important;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(90deg, rgba(34,211,200,.2), rgba(167,139,250,.15), transparent) border-box;
+  transition: .35s;
+}
+.tl .task:hover {
+  background:
+    linear-gradient(var(--card2), var(--card2)) padding-box,
+    linear-gradient(90deg, rgba(34,211,200,.5), rgba(167,139,250,.4), rgba(34,211,200,.2)) border-box;
+  transform: translateX(6px);
+  box-shadow: 3px 0 0 0 var(--teal), 0 4px 24px -8px rgba(34,211,200,.3);
+}
+
+/* 进度步骤节点升级 */
+.prog .st.on::before {
+  box-shadow:
+    0 0 0 3px rgba(34,211,200,.2),
+    0 0 0 6px rgba(34,211,200,.08),
+    0 0 24px rgba(34,211,200,1) !important;
+}
+
+/* ─────────────────────────────────────────────
+   Energy / 环图卡片 · 能量环光晕
+───────────────────────────────────────────── */
+#energyCard {
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--bg2), var(--bg2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 0% 100%,
+      #fbbf24, #fb7185, #a78bfa, #fbbf24
+    ) border-box;
+  animation: spin-border 7s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(251,191,36,.1),
+    0 0 30px -8px rgba(251,191,36,.35),
+    inset 0 1px 0 rgba(251,191,36,.08),
+    0 24px 60px -20px rgba(0,0,0,.8);
+}
+#energyCard::before {
+  content: '';
+  position: absolute; inset: 3px; border-radius: calc(var(--r) - 3px);
+  border: 1px solid rgba(251,191,36,.08);
+  pointer-events: none; z-index: 0;
+}
+
+/* 环图本身光效 */
+.ring svg circle {
+  filter: drop-shadow(0 0 6px currentColor);
+}
+
+/* ─────────────────────────────────────────────
+   方向探索 dir 卡片升级
+───────────────────────────────────────────── */
+.dir {
+  position: relative;
+  border: none !important;
+  overflow: hidden;
+}
+.dir:nth-child(1) {
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(135deg, rgba(34,211,200,.4), rgba(96,165,250,.3)) border-box;
+  box-shadow: 0 0 24px -8px rgba(34,211,200,.3), inset 0 1px 0 rgba(34,211,200,.1);
+}
+.dir:nth-child(2) {
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(135deg, rgba(167,139,250,.4), rgba(129,140,248,.3)) border-box;
+  box-shadow: 0 0 24px -8px rgba(167,139,250,.3), inset 0 1px 0 rgba(167,139,250,.1);
+}
+.dir:nth-child(3) {
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(135deg, rgba(251,191,36,.4), rgba(251,113,133,.3)) border-box;
+  box-shadow: 0 0 24px -8px rgba(251,191,36,.3), inset 0 1px 0 rgba(251,191,36,.1);
+}
+
+/* dir 卡片 · 顶部状态灯 */
+.dir::after {
+  content: '';
+  position: absolute; top: 16px; right: 16px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 10px 2px rgba(34,211,200,.6);
+  animation: dot-blink 2s ease-in-out infinite;
+}
+.dir:nth-child(2)::after { background: var(--vio); box-shadow: 0 0 10px 2px rgba(167,139,250,.6); animation-delay: .5s; }
+.dir:nth-child(3)::after { background: var(--amber); box-shadow: 0 0 10px 2px rgba(251,191,36,.6); animation-delay: 1s; }
+
+/* ─────────────────────────────────────────────
+   通知弹窗 · 超亮边框
+───────────────────────────────────────────── */
+.notice-item {
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(var(--card2), var(--card2)) padding-box,
+    linear-gradient(135deg, rgba(34,211,200,.22), rgba(96,165,250,.18), rgba(34,211,200,.12)) border-box;
+  transition: .3s;
+}
+.notice-item:hover {
+  background:
+    linear-gradient(var(--card2), var(--card2)) padding-box,
+    linear-gradient(135deg, rgba(34,211,200,.5), rgba(96,165,250,.4)) border-box;
+  box-shadow: 0 4px 24px -8px rgba(34,211,200,.3);
+}
+
+/* ─────────────────────────────────────────────
+   个人资料统计卡片 · 彩色描边
+───────────────────────────────────────────── */
+.profile-stats > div {
+  border: none !important;
+  background:
+    linear-gradient(var(--card2), var(--card2)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8, #a78bfa, #22d3c8
+    ) border-box;
+  animation: spin-border 8s linear infinite;
+  transition: .3s;
+}
+.profile-stats > div:nth-child(2) { animation-delay: -2s; }
+.profile-stats > div:nth-child(3) { animation-delay: -4s; }
+.profile-stats > div:nth-child(4) { animation-delay: -6s; }
+
+/* ─────────────────────────────────────────────
+   Plan Feedback · 双重光晕边框
+───────────────────────────────────────────── */
+.plan-feedback {
+  position: relative;
+  border: none !important;
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--teal) 7%, var(--card)),
+      color-mix(in srgb, var(--vio) 7%, var(--card))
+    ) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8, #a78bfa, #22d3c8
+    ) border-box;
+  animation: spin-border 7s linear infinite;
+  box-shadow:
+    0 0 0 1px rgba(34,211,200,.1),
+    0 0 36px -10px rgba(34,211,200,.35),
+    0 0 36px -10px rgba(167,139,250,.25),
+    0 20px 60px -20px rgba(0,0,0,.7);
+}
+
+/* ─────────────────────────────────────────────
+   XP 进度条进度节点
+───────────────────────────────────────────── */
+.prog .st::before {
+  box-shadow: 0 0 0 2px rgba(34,211,200,.1), 0 0 0 4px rgba(34,211,200,.05);
+  transition: box-shadow .4s, background .4s, border-color .4s;
+}
+
+/* ─────────────────────────────────────────────
+   浅色主题适配
+───────────────────────────────────────────── */
+html[data-theme="light"] #v-chat .card.chatbox {
+  background:
+    linear-gradient(rgba(255,255,255,.92), rgba(255,255,255,.92)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8, #60a5fa, #a78bfa, #fb7185, #22d3c8
+    ) border-box;
+  box-shadow:
+    0 0 0 1px rgba(34,211,200,.15),
+    0 0 24px -8px rgba(34,211,200,.3),
+    0 20px 48px -20px rgba(30,45,110,.22);
+}
+html[data-theme="light"] #v-plan .card,
+html[data-theme="light"] #v-tasks .card,
+html[data-theme="light"] #v-review .card,
+html[data-theme="light"] #v-road .card,
+html[data-theme="light"] #v-explore .card,
+html[data-theme="light"] #v-focus .card,
+html[data-theme="light"] #planResult .card,
+html[data-theme="light"] #energyCard {
+  background:
+    linear-gradient(rgba(255,255,255,.88), rgba(255,255,255,.88)) padding-box,
+    conic-gradient(from var(--ba, 0deg) at 50% 50%,
+      #22d3c8, #a78bfa, #22d3c8
+    ) border-box;
+}
+html[data-theme="light"] .taskline {
+  background:
+    linear-gradient(rgba(255,255,255,.85), rgba(255,255,255,.85)) padding-box,
+    linear-gradient(90deg, rgba(34,211,200,.3), rgba(167,139,250,.2)) border-box;
+}
+html[data-theme="light"] .tl .task {
+  background:
+    linear-gradient(rgba(255,255,255,.8), rgba(255,255,255,.8)) padding-box,
+    linear-gradient(90deg, rgba(34,211,200,.25), rgba(167,139,250,.2)) border-box;
+}
+html[data-theme="light"] .cg-card {
+  background:
+    linear-gradient(rgba(255,255,255,.9), rgba(255,255,255,.9)) padding-box,
+    linear-gradient(135deg, rgba(34,211,200,.3), rgba(167,139,250,.2)) border-box;
+}
+
+/* ─────────────────────────────────────────────
+   减少动效模式 · 关闭旋转动画
+───────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  #v-chat .card.chatbox,
+  #v-plan .card,
+  #v-tasks .card,
+  #v-review .card,
+  #v-road .card,
+  #v-explore .card,
+  #v-explore .dir,
+  #v-focus .card.pomo,
+  #planResult .card,
+  #energyCard,
+  .cg-dialog-panel,
+  .modal .card.box,
+  .plan-feedback,
+  .profile-stats > div {
+    animation: none !important;
+    border: 1px solid var(--card-border2) !important;
+    background: var(--card) !important;
+  }
+  .taskline, .tl .task, .cg-card, .notice-item {
+    animation: none !important;
+    border: 1px solid var(--card-border) !important;
+    background: var(--card) !important;
+  }
+}
