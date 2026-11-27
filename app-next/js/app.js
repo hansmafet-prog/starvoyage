@@ -184,7 +184,7 @@ function paintHome() {
 }
 
 /* ---------- 流式客户端 ---------- */
-async function stream(messages, onDelta, signal) {
+async function stream(messages, onDelta, signal, onEvent) {
   const res = await fetch('api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages }), signal });
   if (!res.ok || !res.body) throw new Error('stream bad');
   const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
@@ -195,7 +195,13 @@ async function stream(messages, onDelta, signal) {
     for (const ln of lines) {
       if (!ln.startsWith('data:')) continue;
       const payload = ln.slice(5).trim(); if (payload === '[DONE]') return;
-      try { const j = JSON.parse(payload); if (j.error) throw new Error('upstream'); const d = j.choices?.[0]?.delta?.content; if (d) onDelta(d); } catch (error) { if (error.message === 'upstream') throw error; }
+      try {
+        const j = JSON.parse(payload);
+        if (j.error) throw new Error('upstream');
+        if (j.agent_step) { onEvent?.({ step: j.agent_step }); continue; }
+        if (j.agent_actions) { onEvent?.({ actions: j.agent_actions }); continue; }
+        const d = j.choices?.[0]?.delta?.content; if (d) onDelta(d);
+      } catch (error) { if (error.message === 'upstream') throw error; }
     }
   }
 }
@@ -223,8 +229,60 @@ async function typewrite(text, onDelta) { for (const ch of text) { onDelta(ch); 
 function bubble(role, html) {
   const own = role === 'me' || role === 'user';
   const d = document.createElement('div'); d.className = 'msg ' + (own ? 'me' : 'ai');
-  d.innerHTML = own ? `<div class="bub">${html}</div>` : `<div class="av"></div><div class="bub">${html}</div>`;
+  d.innerHTML = own ? `<div class="bub">${html}</div>` : `<div class="av"></div><div class="ai-body"><div class="bub">${html}</div></div>`;
   $('#chatLog').appendChild(d); $('#chatLog').scrollTop = 1e9; return d;
+}
+const VIEW_LABELS = { home: '首页', chat: 'AI 顾问', plan: '智能规划', tasks: '学习打卡', review: '每周复盘', road: '竞赛与成长', explore: '方向探索', focus: '专注舱' };
+function createAgentTrace(ai) {
+  const body = $('.ai-body', ai);
+  const steps = document.createElement('div'); steps.className = 'agent-steps'; steps.hidden = true;
+  if (body) body.prepend(steps);
+  return steps;
+}
+function pushAgentStep(steps, step) {
+  if (!steps || !step) return;
+  steps.hidden = false;
+  if (step.status === 'running') {
+    const row = document.createElement('div'); row.className = 'agent-step'; row.dataset.tool = step.tool || '';
+    row.innerHTML = `<i></i>${esc(step.label || '调用工具')} · 执行中`;
+    steps.appendChild(row);
+  } else {
+    const running = [...steps.querySelectorAll('.agent-step:not(.done)')];
+    const row = [...running].reverse().find((n) => n.dataset.tool === step.tool) || running[running.length - 1];
+    if (!row) return;
+    row.className = 'agent-step done';
+    row.innerHTML = `<i></i>${esc(step.label || '工具完成')}${step.summary ? ' · ' + esc(String(step.summary).slice(0, 46)) : ''}`;
+  }
+  $('#chatLog').scrollTop = 1e9;
+}
+function renderAgentActions(body, actions) {
+  if (!body || !Array.isArray(actions) || !actions.length) return;
+  const wrap = document.createElement('div'); wrap.className = 'agent-actions';
+  actions.forEach((a) => {
+    if (!a || !a.label) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'agent-act'; b.textContent = a.label;
+    b.onclick = () => runAgentAction(a, b);
+    wrap.appendChild(b);
+  });
+  if (wrap.children.length) { body.appendChild(wrap); $('#chatLog').scrollTop = 1e9; }
+}
+function runAgentAction(a, btn) {
+  if (btn) { btn.classList.add('done'); setTimeout(() => btn.classList.remove('done'), 1200); }
+  if (a.type === 'open_view' && a.view) { go(a.view); toast(`已打开「${VIEW_LABELS[a.view] || a.view}」`); return; }
+  if (a.type === 'start_focus') { go('focus'); toast(`建议专注 ${a.minutes || 25} 分钟，点「开始」即可`); return; }
+  if (a.type === 'add_task') { addSuggestedTask(a); return; }
+  toast(a.label || '已执行');
+}
+function addSuggestedTask(a) {
+  const title = String(a.title || a.label || '').trim().slice(0, 90);
+  if (!title) return;
+  const rec = S.plans[S.plans.length - 1];
+  if (!rec) { go('plan'); toast('还没有航线，先生成一条 12 周航线'); return; }
+  const phase = rec.plan.phases.find((p) => p.tasks.length < 6) || rec.plan.phases[0];
+  if (phase.tasks.includes(title)) { go('tasks'); toast('该任务已在打卡清单中'); return; }
+  phase.tasks.push(title);
+  save(); paintHome(); go('tasks');
+  toast('已加入打卡清单：' + title.slice(0, 20));
 }
 function paintChips() { $('#qChips').innerHTML = QUICK_ASKS.map((q) => `<button>${esc(q)}</button>`).join(''); $$('#qChips button').forEach((b) => b.onclick = () => { $('#chatInput').value = b.textContent; sendChat(); }); }
 paintChips();
@@ -236,13 +294,18 @@ async function sendChat() {
   input.value = ''; chatting = true; $('#chatSend').disabled = true;
   bubble('me', esc(q)); S.chats.push({ role: 'user', content: q });
   const ai = bubble('ai', '<span class="typing"><i></i><i></i><i></i></span>');
+  const aiBody = $('.ai-body', ai); const steps = createAgentTrace(ai);
   const bub = $('.bub', ai); let acc = '';
   const push = (d) => { acc += d; bub.innerHTML = mdLite(acc); $('#chatLog').scrollTop = 1e9; };
+  const onEvent = (ev) => {
+    if (ev.step) pushAgentStep(steps, ev.step);
+    if (ev.actions) renderAgentActions(aiBody, ev.actions);
+  };
   const msgs = [...S.chats.slice(-12).map((m) => ({ role: m.role === 'me' ? 'user' : m.role, content: m.content }))];
   msgs[msgs.length - 1] = { role: 'user', content: q };
   try {
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 90000);
-    await stream(msgs, push, ctl.signal); clearTimeout(to);
+await stream(msgs, push, ctl.signal, onEvent); clearTimeout(to);
     if (!acc) throw new Error('empty');
   } catch {
     acc = ''; bub.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';

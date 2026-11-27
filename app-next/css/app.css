@@ -685,6 +685,7 @@ html[data-theme="light"] .feat .veil {
   box-shadow: 0 8px 28px -8px rgba(167,139,250,.6);
 }
 .msg.ai .bub { border-bottom-left-radius: 4px; }
+.msg.ai .ai-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .msg .bub b { color: var(--teal); }
 .msg.me .bub b { color: rgba(255,255,255,.9); }
 
