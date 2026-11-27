@@ -101,7 +101,7 @@ export const ROADMAP = {
 };
 
 // 赛事资料整理日期：2026-11-26。时间窗口和入口供参考，以当年官方及学校通知为准。
-// 字段契约（数组顺序即展示顺序，共 20 条）：
+// 字段契约（数组顺序即展示顺序，共 28 条）：
 //   mo        时间窗口文本（经验性月份，不表示当年已公布日期）
 //   name      名称（必填，≤40）
 //   category  分类（必填，竞赛/证书/考试；缺失或非法归「其他」）
@@ -193,6 +193,41 @@ export const CALENDAR = [
     pkg: [{ label: '广西人事考试网-区考报名', url: 'https://www.gxpta.com.cn' }],
     tutorial: [{ label: 'B站 广西区考', url: 'https://search.bilibili.com/all?keyword=广西公务员区考备考' }] }
 ];
+
+CALENDAR.push(
+  { mo: '5-8月', name: '全国大学生机器人大赛 RoboMaster', category: '竞赛', level: '国家级', desc: '机器人工程、嵌入式、视觉与团队协作；适合电子、自动化和计算机方向。',
+    official: 'https://www.robomaster.com', signup: 'https://www.robomaster.com',
+    pkg: [{ label: 'RoboMaster 官方赛事信息', url: 'https://www.robomaster.com' }],
+    tutorial: [{ label: 'B站 RoboMaster 备赛', url: 'https://search.bilibili.com/all?keyword=RoboMaster备赛' }] },
+  { mo: '10-11月', name: '全国大学生数学竞赛', category: '竞赛', level: '国家级', desc: '数学类与非数学类赛道，适合通过高数学习检验数学基础。',
+    official: 'http://www.cmathc.cn', signup: 'http://www.cmathc.cn',
+    pkg: [{ label: '数学竞赛官方信息', url: 'http://www.cmathc.cn' }],
+    tutorial: [{ label: 'B站 大学生数学竞赛备赛', url: 'https://search.bilibili.com/all?keyword=大学生数学竞赛备赛' }] },
+  { mo: '4-5月', name: '全国大学生英语竞赛 NECCS', category: '竞赛', level: '国家级', desc: '英语综合应用能力竞赛，可结合四六级与日常英语学习准备。',
+    official: 'https://www.chinaneccs.cn', signup: 'https://www.chinaneccs.cn',
+    pkg: [{ label: 'NECCS 官方通知与说明', url: 'https://www.chinaneccs.cn' }],
+    tutorial: [{ label: 'B站 全国大学生英语竞赛备赛', url: 'https://search.bilibili.com/all?keyword=全国大学生英语竞赛备赛' }] },
+  { mo: '5-8月', name: '全国大学生信息安全竞赛', category: '竞赛', level: '国家级', desc: '网络攻防、系统安全与创新实践，适合网络安全和计算机方向。',
+    official: 'http://www.ciscn.cn', signup: 'http://www.ciscn.cn',
+    pkg: [{ label: '信息安全竞赛官方信息', url: 'http://www.ciscn.cn' }],
+    tutorial: [{ label: 'B站 信息安全竞赛入门', url: 'https://search.bilibili.com/all?keyword=大学生信息安全竞赛入门' }] },
+  { mo: '3-7月', name: '全国大学生电子商务“三创赛”', category: '竞赛', level: '国家级', desc: '创新、创意及创业挑战赛，重视项目实践、商业模式与团队展示。',
+    official: 'http://www.3chuang.net', signup: 'http://www.3chuang.net',
+    pkg: [{ label: '三创赛官方通知与规程', url: 'http://www.3chuang.net' }],
+    tutorial: [{ label: 'B站 电子商务三创赛备赛', url: 'https://search.bilibili.com/all?keyword=电子商务三创赛备赛' }] },
+  { mo: '3-8月', name: '中国大学生服务外包创新创业大赛', category: '竞赛', level: '国家级', desc: '企业命题与创新创业实践，覆盖软件服务、产品设计与团队协作。',
+    official: 'http://www.fwwb.com.cn', signup: 'http://www.fwwb.com.cn',
+    pkg: [{ label: '服务外包大赛官方信息', url: 'http://www.fwwb.com.cn' }],
+    tutorial: [{ label: 'B站 服务外包大赛备赛', url: 'https://search.bilibili.com/all?keyword=服务外包创新创业大赛备赛' }] },
+  { mo: '8-10月', name: '中国机器人大赛暨 RoboCup 中国赛', category: '竞赛', level: '国家级', desc: '机器人控制、视觉识别、智能系统与现场调试，适合软硬件结合方向。',
+    official: 'http://www.robocup.org.cn', signup: 'http://www.robocup.org.cn',
+    pkg: [{ label: 'RoboCup 中国赛官方信息', url: 'http://www.robocup.org.cn' }],
+    tutorial: [{ label: 'B站 RoboCup 中国赛备赛', url: 'https://search.bilibili.com/all?keyword=RoboCup中国赛备赛' }] },
+  { mo: '3-8月', name: '全国大学生广告艺术大赛', category: '竞赛', level: '国家级', desc: '平面、视频、策划与互动创意，适合设计、传媒和跨专业项目展示。',
+    official: 'http://www.sun-ada.net', signup: 'http://www.sun-ada.net',
+    pkg: [{ label: '大广赛官方通知与命题', url: 'http://www.sun-ada.net' }],
+    tutorial: [{ label: 'B站 大广赛作品与备赛', url: 'https://search.bilibili.com/all?keyword=全国大学生广告艺术大赛备赛' }] }
+);
 
 export const WEEK_TEMPLATE = {
   monday: '核心课程深度学习 + 当日作业清零',
