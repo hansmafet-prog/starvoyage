@@ -2,18 +2,20 @@ export function initSpaceFx(canvas) {
   const ctx = canvas.getContext('2d', { alpha: true });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = matchMedia('(pointer:fine)').matches;
+  const lightColors = ['#0f9f8f', '#2474c6', '#7650c5', '#d28a12', '#d84c68'];
+  const darkColors = ['#64e6d2', '#6dbdf8', '#bfa4ff', '#ffd166', '#ff8ba3'];
   let width = 0, height = 0, particles = [], dust = [], frame = 0;
   const pointer = { x: 0, y: 0, nx: 0, ny: 0, active: false };
 
   function orbitPosition(particle, time) {
-    const centerX = width * .54 + pointer.nx * 36;
-    const centerY = height * .47 + pointer.ny * 26;
-    const outerX = Math.min(width * .43, 680);
-    const outerY = Math.min(height * .27, 250);
+    const centerX = width * .54 + pointer.nx * 34;
+    const centerY = height * .47 + pointer.ny * 25;
+    const outerX = Math.min(width * .44, 700);
+    const outerY = Math.min(height * .29, 270);
     const radiusX = outerX * (particle.band ? .66 : 1);
     const radiusY = outerY * (particle.band ? .66 : 1);
     const angle = particle.angle + time * particle.speed;
-    const tilt = -.32 + (particle.band ? .18 : 0);
+    const tilt = -.28 + (particle.band ? .15 : 0);
     const px = Math.cos(angle) * radiusX;
     const py = Math.sin(angle) * radiusY;
     return {
@@ -23,15 +25,16 @@ export function initSpaceFx(canvas) {
   }
 
   function build() {
-    const count = width < 700 ? 180 : Math.min(460, Math.max(280, Math.floor(width * height / 3600)));
+    const count = width < 700 ? 70 : Math.min(170, Math.max(110, Math.floor(width * height / 10000)));
     particles = Array.from({ length: count }, (_, index) => {
       const band = index % 3 === 0 ? 1 : 0;
       const particle = {
-        angle: index / count * Math.PI * 2 + (Math.random() - .5) * .1,
-        speed: (Math.random() * .00016 + .00008) * (band ? -1 : 1),
+        angle: index / count * Math.PI * 2 + (Math.random() - .5) * .16,
+        speed: (Math.random() * .00009 + .000035) * (band ? -1 : 1),
         band,
-        size: Math.random() * 1.35 + .55,
-        alpha: Math.random() * .45 + .45,
+        size: Math.random() * 1.15 + .45,
+        alpha: Math.random() * .4 + .35,
+        color: index % 5,
         x: 0, y: 0
       };
       const point = orbitPosition(particle, 0);
@@ -39,11 +42,11 @@ export function initSpaceFx(canvas) {
       particle.y = point.y;
       return particle;
     });
-    dust = Array.from({ length: width < 700 ? 28 : 72 }, () => ({
+    dust = Array.from({ length: width < 700 ? 16 : 36 }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
-      size: Math.random() * 1.1 + .35,
-      alpha: Math.random() * .35 + .12
+      size: Math.random() * .8 + .3,
+      alpha: Math.random() * .25 + .08
     }));
     canvas.dataset.particles = String(count);
     canvas.dataset.renderer = 'orbital-particles';
@@ -51,6 +54,7 @@ export function initSpaceFx(canvas) {
 
   function draw(time) {
     const light = document.documentElement.dataset.theme === 'light';
+    const colors = light ? lightColors : darkColors;
     ctx.clearRect(0, 0, width, height);
     for (const star of dust) {
       ctx.globalAlpha = star.alpha * (light ? .55 : 1);
@@ -62,50 +66,23 @@ export function initSpaceFx(canvas) {
 
     for (const particle of particles) {
       const target = orbitPosition(particle, time);
-      particle.x += (target.x - particle.x) * .045;
-      particle.y += (target.y - particle.y) * .045;
+      particle.x += (target.x - particle.x) * .04;
+      particle.y += (target.y - particle.y) * .04;
       if (pointer.active) {
         const dx = particle.x - pointer.x;
         const dy = particle.y - pointer.y;
         const distance = Math.hypot(dx, dy);
-        if (distance > 0 && distance < 145) {
-          const force = (1 - distance / 145) * 2.2;
+        if (distance > 0 && distance < 110) {
+          const force = (1 - distance / 110) * .85;
           particle.x += dx / distance * force;
           particle.y += dy / distance * force;
         }
       }
-    }
-
-    for (let index = 0; index < particles.length - 1; index += 1) {
-      const a = particles[index];
-      const b = particles[index + 1];
-      if (a.band !== b.band) continue;
-      const distance = Math.hypot(a.x - b.x, a.y - b.y);
-      if (distance > 78) continue;
-      ctx.globalAlpha = (1 - distance / 78) * (light ? .12 : .2);
-      ctx.strokeStyle = a.band ? '#8b5cf6' : '#2dd4bf';
-      ctx.lineWidth = .55;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-    }
-
-    for (const particle of particles) {
-      ctx.globalAlpha = particle.alpha * (light ? .65 : 1);
-      ctx.fillStyle = particle.band ? (light ? '#7355b8' : '#cdbbff') : (light ? '#167d70' : '#a7f3e5');
+      ctx.globalAlpha = particle.alpha * (light ? .85 : 1);
+      ctx.fillStyle = colors[particle.color];
       ctx.beginPath();
       ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
       ctx.fill();
-    }
-
-    if (pointer.active) {
-      ctx.globalAlpha = light ? .2 : .32;
-      ctx.strokeStyle = '#2dd4bf';
-      ctx.lineWidth = .8;
-      ctx.beginPath();
-      ctx.arc(pointer.x, pointer.y, 46, 0, Math.PI * 2);
-      ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
