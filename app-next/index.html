@@ -11,6 +11,13 @@
 <body>
 <canvas id="stars"></canvas>
 <div class="aurora"><i></i><i></i><i></i><i></i></div>
+<div id="spaceFx" class="space-fx" aria-hidden="true">
+  <div class="fx-orb orb-a"></div>
+  <div class="fx-orb orb-b"></div>
+  <div class="fx-ring ring-a"></div>
+  <div class="fx-ring ring-b"></div>
+  <div class="fx-grid"></div>
+</div>
 
 <!-- ===== 进场动画 ===== -->
 <div id="intro">
@@ -45,15 +52,10 @@
       <button data-v="chat">AI顾问</button>
       <button data-v="plan">智能规划</button>
       <button data-v="tasks">学习打卡</button>
-      <div class="nav-more">
-        <button id="navMoreBtn" class="nav-more-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="navMoreMenu">更多</button>
-        <div id="navMoreMenu" class="nav-more-menu" role="menu" hidden>
-          <button data-v="road" role="menuitem">竞赛与成长</button>
-          <button data-v="review" role="menuitem">每周复盘</button>
-          <button data-v="explore" role="menuitem">方向探索</button>
-          <button data-v="focus" role="menuitem">专注</button>
-        </div>
-      </div>
+      <button data-v="road">竞赛与成长</button>
+      <button data-v="review">每周复盘</button>
+      <button data-v="explore">方向探索</button>
+      <button data-v="focus">专注</button>
     </nav>
     <div class="hact">
       <span class="xpchip" id="xpChip">Lv.1 · 0 XP</span>

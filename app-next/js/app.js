@@ -78,6 +78,29 @@ addEventListener('resize', () => { starInit(); cCanvas.width = innerWidth; cCanv
 addEventListener('mousemove', (e) => { mx = (e.clientX / innerWidth - .5); my = (e.clientY / innerHeight - .5); });
 starInit(); requestAnimationFrame(starTick);
 
+(() => {
+  const root = document.documentElement;
+  const finePointer = matchMedia('(pointer:fine)').matches;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!finePointer || reducedMotion) return;
+  let targetX = 0, targetY = 0, currentX = 0, currentY = 0, frame = 0;
+  function animate() {
+    currentX += (targetX - currentX) * .075;
+    currentY += (targetY - currentY) * .075;
+    root.style.setProperty('--fx-x', currentX.toFixed(4));
+    root.style.setProperty('--fx-y', currentY.toFixed(4));
+    if (Math.abs(targetX - currentX) + Math.abs(targetY - currentY) > .002) frame = requestAnimationFrame(animate);
+    else frame = 0;
+  }
+  function start() { if (!frame) frame = requestAnimationFrame(animate); }
+  addEventListener('pointermove', (event) => {
+    targetX = (event.clientX / innerWidth - .5) * 2;
+    targetY = (event.clientY / innerHeight - .5) * 2;
+    start();
+  }, { passive: true });
+  document.addEventListener('mouseleave', () => { targetX = 0; targetY = 0; start(); });
+})();
+
 /* ---------- 滚动显现 ---------- */
 const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .1 });
 const watch = () => $$('.rv:not(.in)').forEach((n) => io.observe(n));
@@ -106,19 +129,10 @@ if (!S.introSeen) playIntro(); else $('#intro').classList.add('bye');
 $('#replayIntro').onclick = () => { scrollTo({ top: 0 }); playIntro(); };
 
 /* ---------- 路由 / 主题 ---------- */
-const moreViews = ['road', 'review', 'explore', 'focus'];
-function closeMore(returnFocus = false) {
-  const menu = $('#navMoreMenu');
-  menu.hidden = true;
-  $('#navMoreBtn').setAttribute('aria-expanded', 'false');
-  if (returnFocus) $('#navMoreBtn').focus();
-}
 function go(v) {
   if (cgState.dialogIndex !== null) closeGuideDialog();
   $$('#nav button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-  $('#navMoreBtn').classList.toggle('on', moreViews.includes(v));
   $$('.view').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
-  closeMore();
   scrollTo({ top: 0, behavior: 'smooth' }); watch();
   if (v === 'home') paintHome();
   if (v === 'tasks') paintTasks();
@@ -128,30 +142,6 @@ function go(v) {
   if (v === 'chat') setTimeout(() => $('#chatInput').focus(), 300);
 }
 $$('#nav button[data-v]').forEach((b) => b.onclick = () => go(b.dataset.v));
-$('#navMoreBtn').onclick = (event) => {
-  event.stopPropagation();
-  const menu = $('#navMoreMenu');
-  const opening = menu.hidden;
-  menu.hidden = !opening;
-  $('#navMoreBtn').setAttribute('aria-expanded', String(opening));
-  if (opening) menu.querySelector('button')?.focus();
-};
-document.addEventListener('click', (event) => { if (!event.target.closest('.nav-more')) closeMore(); });
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeMore(true);
-  if (event.key === 'ArrowDown' && event.target.closest('.nav-more')) {
-    event.preventDefault();
-    const items = [...$('#navMoreMenu').querySelectorAll('button')];
-    const index = items.indexOf(document.activeElement);
-    items[(index + 1 + items.length) % items.length]?.focus();
-  }
-  if (event.key === 'ArrowUp' && event.target.closest('.nav-more')) {
-    event.preventDefault();
-    const items = [...$('#navMoreMenu').querySelectorAll('button')];
-    const index = items.indexOf(document.activeElement);
-    items[(index - 1 + items.length) % items.length]?.focus();
-  }
-});
 $$('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 function setTheme(t) { document.documentElement.dataset.theme = t; S.theme = t; save(); }
 setTheme(S.theme || 'dark');
