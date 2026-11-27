@@ -179,11 +179,15 @@ function validModelPlan(plan) {
 function refinePlanLocally(previousPlan, feedback) {
   const plan = JSON.parse(JSON.stringify(previousPlan));
   const note = String(feedback || '').trim().slice(0, 160);
-  if (typeof plan.analysis === 'string') plan.analysis = `${plan.analysis}\n\n根据你的补充“${note}”，已保留原航线并加入调整检查点。`;
+  const adjustment = `根据你的补充「${note}」，已保留原航线并加入调整检查点。`;
+  if (Array.isArray(plan.analysis)) plan.analysis.push({ title: '本次调整', label: '反馈', content: adjustment });
+  else if (typeof plan.analysis === 'string' && plan.analysis.trim()) plan.analysis = `${plan.analysis}\n\n${adjustment}`;
+  else plan.analysis = adjustment;
   if (plan.phases?.[0]?.tasks) {
     plan.phases[0].tasks.push(`根据反馈调整：${note}（本周检查一次可执行性）`);
   }
-  if (Array.isArray(plan.risks) && !plan.risks.includes('需定期核对调整意见是否真正改善执行效果。')) plan.risks.push('需定期核对调整意见是否真正改善执行效果。');
+  if (!Array.isArray(plan.risks)) plan.risks = [];
+  if (!plan.risks.includes('需定期核对调整意见是否真正改善执行效果。')) plan.risks.push('需定期核对调整意见是否真正改善执行效果。');
   return plan;
 }
 
