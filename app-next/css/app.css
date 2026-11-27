@@ -46,17 +46,9 @@ a{color:var(--teal);text-decoration:none}
 html[data-theme="light"] .aurora i{opacity:.34;filter:blur(70px)}
 @keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(6vw,4vh,0) scale(1.15)}}
 
-/* ===== 鼠标视差空间层 ===== */
-.space-fx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;perspective:900px}
-.fx-orb{position:absolute;width:44vmax;height:44vmax;border-radius:50%;filter:blur(48px);opacity:.2;will-change:transform;transition:transform .12s linear}
-.orb-a{left:calc(50% - 22vmax);top:calc(50% - 22vmax);background:radial-gradient(circle at 35% 35%,#2dd4bf88,transparent 62%);transform:translate3d(calc(var(--fx-x,0)*100px),calc(var(--fx-y,0)*76px),0)}
-.orb-b{left:calc(50% - 22vmax);top:calc(50% - 22vmax);background:radial-gradient(circle at 65% 65%,#8b5cf688,transparent 64%);transform:translate3d(calc(var(--fx-x,0)*-78px),calc(var(--fx-y,0)*-58px),0)}
-.fx-ring{position:absolute;left:50%;top:50%;border-radius:50%;will-change:transform;transition:transform .12s linear}
-.ring-a{width:72vmin;height:72vmin;border:1px solid #2dd4bf2a;box-shadow:0 0 70px #2dd4bf0d,inset 0 0 70px #2dd4bf0d;transform:translate3d(calc(-50% + (var(--fx-x,0)*64px)),calc(-50% + (var(--fx-y,0)*46px)),0) rotateX(58deg) rotateZ(-16deg)}
-.ring-b{width:46vmin;height:46vmin;border:1px dashed #8b5cf638;transform:translate3d(calc(-50% + (var(--fx-x,0)*-46px)),calc(-50% + (var(--fx-y,0)*-34px)),0) rotateX(64deg) rotateZ(22deg)}
-.fx-grid{position:absolute;inset:-20%;opacity:.055;background-image:linear-gradient(#2dd4bf44 1px,transparent 1px),linear-gradient(90deg,#2dd4bf44 1px,transparent 1px);background-size:76px 76px;transform:translate3d(calc(var(--fx-x,0)*-36px),calc(var(--fx-y,0)*-28px),0) rotateX(58deg) rotateZ(-10deg);transform-origin:center;will-change:transform;transition:transform .12s linear}
-html[data-theme="light"] .fx-orb{opacity:.13} html[data-theme="light"] .fx-grid{opacity:.035}
-@media (pointer:coarse),(prefers-reduced-motion:reduce){.space-fx{display:none}}
+/* ===== 星轨粒子视差层 ===== */
+.space-fx{position:fixed;inset:0;z-index:0;width:100%;height:100%;pointer-events:none;opacity:.78}
+html[data-theme="light"] .space-fx{opacity:.55}
 @media print{.space-fx{display:none}}
 
 /* ===== 进场动画 ===== */
