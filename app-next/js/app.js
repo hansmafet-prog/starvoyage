@@ -146,6 +146,8 @@ const ICONS = {
   focus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>',
   shield: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>'
 };
+const ARROW = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const FEAT_SKY = ['14% 22%', '40% 64%', '68% 18%', '92% 72%', '24% 84%', '56% 36%', '80% 48%', '6% 58%'];
 const FEATS = [
   ['chat', 'AI 生涯顾问', '流式对话，保研/就业/考公/竞赛/学习方法随问随答。', 'linear-gradient(135deg,#2dd4bf,#38bdf8)', 'chat'],
   ['plan', '智能学习规划', '大模型排出 12 周航线：优先级、阶段任务、周模板、风险提醒。', 'linear-gradient(135deg,#8b5cf6,#fb7185)', 'plan'],
@@ -161,8 +163,18 @@ function paintHome() {
   $('#homeStats').innerHTML = [
     [S.plans.length, '份航线规划'], [doneN, '个任务完成'], [S.streak, '天连击'], [S.xp, 'XP 能量']
   ].map(([b, s]) => `<div class="card stat"><b>${b}</b><span>${s}</span></div>`).join('');
-  $('#featGrid').innerHTML = FEATS.map(([ic, t, p, g, v]) => `<div class="card feat" data-go="${v}" style="--fg:radial-gradient(circle,${g.split(',')[1]}44,transparent 70%);cursor:pointer"><div class="ic" style="background:${g}">${ICONS[ic]}</div><h3>${t}</h3><p>${p}</p></div>`).join('');
-  $$('#featGrid [data-go]').forEach((n) => n.onclick = () => go(n.dataset.go));
+  $('#featGrid').innerHTML = FEATS.map(([ic, t, p, g, v], i) => {
+    const ac = g.split(',')[1].trim();
+    return `<div class="card feat" data-go="${v}" role="button" tabindex="0" aria-label="${t}" style="--ac:${ac};--fg:radial-gradient(circle,${ac}44,transparent 70%);--bp:${FEAT_SKY[i % FEAT_SKY.length]};cursor:pointer">`
+      + '<div class="sky"></div><div class="tint"></div><div class="veil"></div><div class="sheen"></div>'
+      + `<span class="idx">${String(i + 1).padStart(2, '0')}</span>`
+      + `<div class="ic" style="background:${g}">${ICONS[ic]}</div><h3>${t}</h3><p>${p}</p>`
+      + `<span class="go">进入舱位${ARROW}</span></div>`;
+  }).join('');
+  $$('#featGrid [data-go]').forEach((n) => {
+    n.onclick = () => go(n.dataset.go);
+    n.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(n.dataset.go); } };
+  });
   $('#stepGrid').innerHTML = [
     ['告诉星航你的课程与目标', '粘贴课表或手填课程、目标方向、每周可用时间。'],
     ['生成航线，每天打卡', '12 周阶段任务逐条勾选，XP 与连击实时累积。'],
