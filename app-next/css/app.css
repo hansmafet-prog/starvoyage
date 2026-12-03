@@ -1423,3 +1423,44 @@ table.sess td:first-child { white-space: nowrap; }
   .feat { padding: 18px; }
   #allocCard, #reviewStats .tabs, #reviewStats [data-nav], #revCsv, #taskViewToggle { display: none !important; }
 }
+.explore-dialog{--dc:var(--teal)}
+.explore-head{display:flex;gap:16px;align-items:flex-start;padding:2px 38px 16px 0}
+.explore-emblem{display:grid;place-items:center;flex:0 0 auto;width:58px;height:58px;border:1px solid color-mix(in srgb,var(--dc) 45%,transparent);border-radius:18px;background:radial-gradient(circle at 30% 20%,color-mix(in srgb,var(--dc) 28%,transparent),color-mix(in srgb,var(--dc) 7%,var(--card)));font-size:28px;box-shadow:0 12px 34px color-mix(in srgb,var(--dc) 18%,transparent)}
+.explore-head h2{margin:4px 0 6px;font-size:23px}
+.explore-head p{margin:0;color:var(--tx2);font-size:13px;line-height:1.65}
+.explore-bars{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 18px;margin:4px 0 20px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card2)}
+.explore-bars .bar{display:grid;grid-template-columns:62px 1fr 26px;gap:8px;align-items:center;font-size:11.5px;color:var(--tx2)}
+.explore-bars .tr{height:6px;border-radius:6px;background:var(--line);overflow:hidden}
+.explore-bars i{display:block;height:100%;width:var(--w);border-radius:6px;background:linear-gradient(90deg,var(--dc),color-mix(in srgb,var(--dc) 45%,#fff))}
+.explore-section{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:18px 0 10px}
+.explore-section h3{margin:2px 0 0;font-size:17px}
+.explore-section small{color:var(--tx3);font-size:11.5px}
+.explore-topics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.explore-topic{position:relative;padding:12px 13px;border:1px solid var(--line2);border-radius:13px;background:var(--card);color:var(--tx);text-align:left;transition:border-color .25s,background .25s,transform .25s}
+.explore-topic:hover{border-color:color-mix(in srgb,var(--dc) 58%,var(--line2));transform:translateY(-1px)}
+.explore-topic.on{border-color:var(--dc);background:color-mix(in srgb,var(--dc) 10%,var(--card));box-shadow:0 0 0 1px color-mix(in srgb,var(--dc) 24%,transparent)}
+.explore-topic b{display:flex;align-items:center;gap:7px;font-size:13.5px}
+.explore-topic b::before{content:"";width:7px;height:7px;border-radius:50%;border:1px solid var(--dc);transition:.25s}
+.explore-topic.on b::before{background:var(--dc);box-shadow:0 0 9px var(--dc)}
+.explore-topic span{display:block;margin-top:5px;color:var(--tx3);font-size:11px;line-height:1.5}
+.explore-topic-detail{display:grid;gap:7px;margin-top:10px;padding:12px 14px;border-left:2px solid var(--dc);border-radius:0 10px 10px 0;background:color-mix(in srgb,var(--dc) 6%,transparent);color:var(--tx2);font-size:12px;line-height:1.65}
+.explore-topic-detail div{display:flex;gap:8px}
+.explore-topic-detail b{flex:0 0 auto;color:var(--tx);font-size:12px}
+.explore-interests{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.explore-interest{padding:11px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--card);color:var(--tx2);transition:.25s}
+.explore-interest b{display:block;font-size:12.5px;color:var(--tx)}
+.explore-interest span{display:block;margin-top:4px;font-size:10px;line-height:1.45;color:var(--tx3)}
+.explore-interest:hover,.explore-interest.on{border-color:var(--dc);background:color-mix(in srgb,var(--dc) 10%,var(--card))}
+.explore-interest.on b{color:var(--dc)}
+.explore-actions{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.explore-actions .btn{min-width:170px}
+.explore-error{flex:1;margin:0;color:var(--rose);font-size:12px}
+.dir-state{display:inline-flex;align-items:center;gap:5px;margin-top:10px;padding:4px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--dc) 38%,transparent);background:color-mix(in srgb,var(--dc) 9%,transparent);color:var(--dc);font-size:11px}
+.dir-state::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+@media (max-width:640px){
+  .explore-topics{grid-template-columns:1fr}
+  .explore-interests{grid-template-columns:repeat(2,1fr)}
+  .explore-bars{grid-template-columns:1fr}
+  .explore-actions{flex-direction:column-reverse;align-items:stretch}
+  .explore-actions .btn{width:100%}
+}

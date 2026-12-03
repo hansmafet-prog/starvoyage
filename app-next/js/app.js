@@ -1,5 +1,5 @@
 /* ===== 星航 StarVoyage · 应用核心（原生 JS，零依赖） ===== */
-import { INTRO_LINES, QUICK_ASKS, DIRECTIONS, ROADMAP, CALENDAR, WEEK_TEMPLATE, MOODS } from './data.js';
+import { INTRO_LINES, QUICK_ASKS, DIRECTIONS, EXPLORE_TOPICS, DIRECTION_INTERESTS, ROADMAP, CALENDAR, WEEK_TEMPLATE, MOODS } from './data.js';
 import { extractCourses } from '/shared/course-parser.js';
 import { generatePlan } from '/shared/planner.js';
 import {
@@ -27,7 +27,8 @@ const def = () => ({
   plans: [], done: {}, xp: 0, streak: 0, lastCheck: '', reviews: [], chats: [], schedules: [], pomo: { date: today(), n: 0 }, theme: 'dark', introSeen: false,
   settings: { pomoMin: 25, breakMin: 5, dailyGoal: 120, buffer: 480, notify: false },
   focus: { active: null, sessions: [], breakUntilMs: 0 },
-  taskMeta: {}
+  taskMeta: {},
+  explore: {}
 });
 let S = load();
 let cloud;
@@ -37,6 +38,7 @@ function load() {
     s.settings = { ...def().settings, ...(s.settings || {}) };
     s.focus = { ...def().focus, ...(s.focus || {}) };
     s.taskMeta = s.taskMeta || {};
+    s.explore = s.explore || {};
     return s;
   } catch { return def(); }
 }
@@ -1130,9 +1132,100 @@ function paintRoad() {
 $('#roadAi').onclick = () => askAdvisor(`我想走「${DIRECTIONS.find((d) => d.id === roadDir).name}」航线，请结合桂电大一学生的实际，把四年路线细化到我本学期该做的5件事。`);
 initGuide();
 paintRoad();
+function directionInterest(id) {
+  return DIRECTION_INTERESTS.find((item) => item.id === id) || DIRECTION_INTERESTS[2];
+}
+
+function openDirectionExplorer(direction) {
+  const saved = S.explore?.[direction.id] || {};
+  const validSavedTopics = Array.isArray(saved.topics) ? saved.topics.filter((topic) => direction.topics[topic]) : [];
+  const selected = new Set(validSavedTopics.length ? validSavedTopics : EXPLORE_TOPICS.slice(0, 3).map((topic) => topic.id));
+  let interest = directionInterest(saved.interest).id;
+  modal(`<div class="explore-dialog" style="--dc:${direction.color}">
+    <div class="explore-head"><span class="explore-emblem">${direction.icon}</span><div><span class="klabel">DIRECTION DEEP DIVE</span><h2>${esc(direction.name)}</h2><p>${esc(direction.fit)}</p></div></div>
+    <div class="explore-bars">${Object.entries(direction.bars).map(([label, value]) => `<div class="bar"><span>${esc(label)}</span><div class="tr"><i style="--w:${value}%"></i></div><span>${value}</span></div>`).join('')}</div>
+    <div class="explore-section"><div><span class="klabel">WHAT MATTERS</span><h3>你最想了解哪些方面？</h3></div><small>可多选 · 已选 <b id="exploreCount">${selected.size}</b> 项</small></div>
+    <div class="explore-topics" id="exploreTopics" role="group" aria-label="选择关注方向的具体方面">${EXPLORE_TOPICS.map((topic) => `<button type="button" class="explore-topic ${selected.has(topic.id) ? 'on' : ''}" data-topic="${topic.id}" aria-pressed="${selected.has(topic.id)}"><b>${esc(topic.label)}</b><span>${esc(topic.hint)}</span></button>`).join('')}</div>
+    <div class="explore-topic-detail" id="exploreDetail" aria-live="polite"></div>
+    <div class="explore-section"><div><span class="klabel">YOUR SIGNAL</span><h3>这个方向，你的兴趣是？</h3></div><small>单选 · 会随账号同步</small></div>
+    <div class="explore-interests" id="exploreInterests" role="group" aria-label="选择对该方向的兴趣程度">${DIRECTION_INTERESTS.map((item) => `<button type="button" class="explore-interest ${item.id === interest ? 'on' : ''}" data-interest="${item.id}" aria-pressed="${item.id === interest}"><b>${esc(item.label)}</b><span>${esc(item.hint)}</span></button>`).join('')}</div>
+    <div class="explore-actions"><p class="explore-error" id="exploreError" role="alert"></p><button type="button" class="btn ghost" id="exploreCancel">先不深聊</button><button type="button" class="btn" id="exploreSubmit">带着这些选择和顾问深聊</button></div>
+  </div>`);
+
+  const paintDetail = () => {
+    const chosen = EXPLORE_TOPICS.filter((topic) => selected.has(topic.id));
+    $('#exploreDetail').innerHTML = chosen.length
+      ? chosen.map((topic) => `<div><b>${esc(topic.label)}</b><span>${esc(direction.topics[topic.id])}</span></div>`).join('')
+      : '<div><span>至少选择一个关注点，才能生成更聚焦的顾问问题。</span></div>';
+    $('#exploreCount').textContent = String(chosen.length);
+  };
+  const paintTopics = () => {
+    $$('#exploreTopics [data-topic]').forEach((button) => {
+      const active = selected.has(button.dataset.topic);
+      button.classList.toggle('on', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    paintDetail();
+  };
+  const paintInterests = () => {
+    $$('#exploreInterests [data-interest]').forEach((button) => {
+      const active = button.dataset.interest === interest;
+      button.classList.toggle('on', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  };
+
+  $$('#exploreTopics [data-topic]').forEach((button) => {
+    button.onclick = () => {
+      if (selected.has(button.dataset.topic)) selected.delete(button.dataset.topic);
+      else selected.add(button.dataset.topic);
+      $('#exploreError').textContent = '';
+      paintTopics();
+    };
+  });
+  $$('#exploreInterests [data-interest]').forEach((button) => {
+    button.onclick = () => {
+      interest = button.dataset.interest;
+      paintInterests();
+    };
+  });
+  $('#exploreCancel').onclick = closeModal;
+  $('#exploreSubmit').onclick = () => {
+    if (!selected.size) {
+      $('#exploreError').textContent = '请至少选择一个想了解的方向。';
+      return;
+    }
+    const chosenTopics = EXPLORE_TOPICS.filter((topic) => selected.has(topic.id));
+    const chosenInterest = directionInterest(interest);
+    S.explore[direction.id] = {
+      interest: chosenInterest.id,
+      topics: chosenTopics.map((topic) => topic.id),
+      updatedAt: new Date().toISOString()
+    };
+    save();
+    paintExplore();
+    const focusText = chosenTopics.map((topic) => `${topic.label}（${direction.topics[topic.id]}）`).join('；');
+    const prompt = `我想认真评估「${direction.name}」这个方向。我的兴趣程度是「${chosenInterest.label}」：${chosenInterest.hint}。请重点比较：${focusText}。请结合桂电学生的实际情况，给出：1. 这些维度的事实口径和需要核验的数据；2. 它与我的兴趣程度是否匹配；3. 本学期可以验证这个方向的 3 个具体动作；4. 最主要的风险和替代方向。不要虚构具体薪资、报录比或学校政策，无法确认的数据请明确说明。`;
+    closeModal();
+    askAdvisor(prompt);
+  };
+  paintDetail();
+  paintInterests();
+}
+
 function paintExplore() {
-  $('#dirGrid').innerHTML = DIRECTIONS.map((d) => `<div class="card dir rv"><h3><span style="color:${d.color}">${ICONS.explore}</span>${d.name}</h3><div class="bars">${Object.entries(d.bars).map(([k, v]) => `<div class="bar"><span>${k}</span><div class="tr"><i style="--w:${v}%"></i></div><span>${v}</span></div>`).join('')}</div><ul>${d.pros.map((p) => `<li>${esc(p)}</li>`).join('')}${d.cons.map((c) => `<li class="con">${esc(c)}</li>`).join('')}</ul><p class="dim" style="font-size:12.5px;margin-bottom:12px">适合：${esc(d.fit)}</p><button class="btn ghost sm" data-ask="${d.id}">和顾问深聊</button></div>`).join('');
-  $$('#dirGrid [data-ask]').forEach((b) => b.onclick = () => askAdvisor(DIRECTIONS.find((d) => d.id === b.dataset.ask).ask));
+  $('#dirGrid').innerHTML = DIRECTIONS.map((direction) => {
+    const saved = S.explore?.[direction.id];
+    const savedInterest = saved?.interest ? directionInterest(saved.interest) : null;
+    const topicCount = Array.isArray(saved?.topics) ? saved.topics.length : 0;
+    return `<div class="card dir rv" style="--dc:${direction.color}"><h3><span style="color:${direction.color}">${ICONS.explore}</span>${esc(direction.name)}</h3><div class="bars">${Object.entries(direction.bars).map(([label, value]) => `<div class="bar"><span>${esc(label)}</span><div class="tr"><i style="--w:${value}%"></i></div><span>${value}</span></div>`).join('')}</div><ul>${direction.pros.map((item) => `<li>${esc(item)}</li>`).join('')}${direction.cons.map((item) => `<li class="con">${esc(item)}</li>`).join('')}</ul><p class="dim" style="font-size:12.5px;margin-bottom:12px">适合：${esc(direction.fit)}</p><span class="dir-state">${savedInterest ? `${esc(savedInterest.label)} · ${topicCount} 项关注` : '可自定义关注点与兴趣'}</span><button class="btn ghost sm" data-explore="${direction.id}" style="margin-top:12px">${savedInterest ? '调整选择并深聊' : '选择关注点并深聊'}</button></div>`;
+  }).join('');
+  $$('#dirGrid [data-explore]').forEach((button) => {
+    button.onclick = () => {
+      const direction = DIRECTIONS.find((item) => item.id === button.dataset.explore);
+      if (direction) openDirectionExplorer(direction);
+    };
+  });
   watch();
 }
 paintExplore();
@@ -1326,7 +1419,7 @@ document.addEventListener('click', (e) => {
 function doExport() { const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `星航数据-${today()}.json`; a.click(); toast('已导出'); }
 $('#exportBtn').onclick = doExport;
 $('#importBtn').onclick = () => $('#importFile').click();
-$('#importFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { S = { ...def(), ...JSON.parse(await f.text()) }; S.settings = { ...def().settings, ...(S.settings || {}) }; S.focus = { ...def().focus, ...(S.focus || {}) }; S.taskMeta = S.taskMeta || {}; save(); location.reload(); } catch { toast('文件格式不对'); } };
+$('#importFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { S = { ...def(), ...JSON.parse(await f.text()) }; S.settings = { ...def().settings, ...(S.settings || {}) }; S.focus = { ...def().focus, ...(S.focus || {}) }; S.taskMeta = S.taskMeta || {}; S.explore = S.explore || {}; save(); location.reload(); } catch { toast('文件格式不对'); } };
 $('#aboutBtn').onclick = () => modal(`<span class="klabel">ABOUT</span><h2 class="sec" style="font-size:20px;margin:6px 0 12px">关于星航 StarVoyage</h2><p class="muted" style="font-size:13.5px;white-space:pre-wrap">桂林电子科技大学「你还爱我对不队」参赛作品 · 华为开发者大赛桂电站智能体创新赛。\n\n技术栈：华为云 Flexus 云服务器（广州）· OpenAI 兼容大模型 API 直连（SSE 流式，模型可配置）· 原生 HTML/CSS/JS 零依赖前端 · 本地规则引擎离线兜底。\n\n吉祥物：桂小星（桂花天线 + 星轨徽章）。\n校徽版权归桂林电子科技大学所有，仅用于本校学生参赛展示。\n\nMade by 周政</p>`);
 
 let authMode = 'login';
@@ -1580,6 +1673,7 @@ cloud = new Cloud({
     S.settings = { ...def().settings, ...(S.settings || {}) };
     S.focus = { ...def().focus, ...(S.focus || {}) };
     S.taskMeta = S.taskMeta || {};
+    S.explore = S.explore || {};
     localStorage.setItem(KEY, JSON.stringify(S));
     paintXp(); paintHome(); paintPlanList(); paintTasks(); paintReview(); paintAlloc(); paintReviewStats(); paintFocusAll();
   },
